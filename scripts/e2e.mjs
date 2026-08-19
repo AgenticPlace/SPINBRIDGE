@@ -111,6 +111,18 @@ async function main() {
     env: { ...process.env, CONFIG: cfgPath, SPINBRIDGE_ATTESTER_PKS: [K[5], K[6], K[7]].join(','), SPINBRIDGE_RELAYER_PK: K[3] },
     encoding: 'utf8',
   });
+  // A real relayer loops; `--once` is one pass. Run up to `tries` passes until `pred()` holds (each pass is
+  // idempotent), so a slow runner cannot turn "not yet delivered" into a false negative.
+  const relayUntil = async (pred, tries = 4, extra = ['--live']) => {
+    let last = null;
+    for (let i = 0; i < tries; i++) {
+      last = runRelayer(extra);
+      if (last.status === 0 && (await pred())) return { ok: true, run: last, tries: i + 1 };
+      await new Promise((r) => setTimeout(r, 750));
+    }
+    console.log('   relayer output (last pass):\n' + ((last && (last.stdout + last.stderr)) || '').split('\n').slice(-25).join('\n'));
+    return { ok: false, run: last, tries };
+  };
 
   // ── 2. sendCanonical A→B ──
   const AMT = U('100');
@@ -129,8 +141,8 @@ async function main() {
   // dry-run first: must NOT deliver
   const dry = runRelayer(); // no --live
   check('relayer dry-run does not deliver', dry.status === 0 && /DRY-RUN would deliver/.test(dry.stdout) && !(await bridgeB.delivered(opId1)), dry.status !== 0 ? dry.stderr.slice(-300) : '');
-  const live = runRelayer(['--live']);
-  check('relayer --live delivers A→B', live.status === 0 && (await bridgeB.delivered(opId1)), live.status !== 0 ? (live.stderr || live.stdout).slice(-400) : '');
+  const live = await relayUntil(() => bridgeB.delivered(opId1));
+  check('relayer --live delivers A→B', live.ok, `${live.tries} pass(es)`);
   check('bob received 100 xSCI on B', (await tokenB.balanceOf(bob.b.address)) === AMT);
   check('B mint limit consumed by exactly 100', (await tokenB.mintingCurrentLimitOf(dB.bridge)) === BigInt(dB.mintLimit) - AMT);
   const m1 = normalizeMessage({ srcChainId: CHAIN_A, srcBridge: dA.bridge, dstChainId: CHAIN_B, dstBridge: dB.bridge, srcToken: dA.token, dstToken: dB.token, sender: alice.a.address, recipient: bob.b.address, amount: AMT, nonce: nonce0 });
@@ -158,16 +170,16 @@ async function main() {
   check('over-limit send refused (burn limit)', await revertsWith(bridgeA.connect(alice.a).sendCanonical.staticCall(dA.token, BigInt(dA.burnLimit) + 1n, CHAIN_B, bob.b.address), 'IXERC20_NotHighEnoughLimits'));
   await (await canon.connect(alice.a).approve(dA.bridge, 0n)).wait();
   // deliver m2 properly via relayer so bob has 105
-  const live2 = runRelayer(['--live']);
-  check('relayer delivers second message', live2.status === 0 && (await bridgeB.delivered(opIdOf(CHAIN_A, dA.bridge, nonce1))));
+  const live2 = await relayUntil(() => bridgeB.delivered(opIdOf(CHAIN_A, dA.bridge, nonce1)));
+  check('relayer delivers second message', live2.ok, `${live2.tries} pass(es)`);
 
   // ── 4. round trip B→A + lockbox.withdraw ──
   await (await tokenB.connect(bob.b).approve(dB.bridge, U('40'))).wait();
   const nonceB0 = await bridgeB.outboundNonce();
   await (await bridgeB.connect(bob.b).send(dB.token, U('40'), CHAIN_A, alice.a.address)).wait();
-  const live3 = runRelayer(['--live']);
   const opBack = opIdOf(CHAIN_B, dB.bridge, nonceB0);
-  check('relayer delivers B→A round trip', live3.status === 0 && (await bridgeA.delivered(opBack)));
+  const live3 = await relayUntil(() => bridgeA.delivered(opBack));
+  check('relayer delivers B→A round trip', live3.ok, `${live3.tries} pass(es)`);
   check('alice has 40 xSCI on A', (await tokenA.balanceOf(alice.a.address)) === U('40'));
   await (await tokenA.connect(alice.a).approve(dA.lockbox, U('40'))).wait();
   await (await lockbox.connect(alice.a).withdraw(U('40'))).wait();
@@ -189,8 +201,8 @@ async function main() {
   const m3 = normalizeMessage({ ...m1, amount: U('1'), nonce: nonce3 });
   const stale = Object.entries(st.attestations[op3].sigs).sort((x, y) => (BigInt(x[0]) < BigInt(y[0]) ? -1 : 1)).map((e) => e[1]);
   check('stale epoch-1 sigs refused after rotation', await revertsWith(bridgeB.deliver.staticCall(m3, stale.slice(0, 2))));
-  const live4 = runRelayer(['--live']); // key 5 no longer attester → 6,7 re-sign under epoch 2 → deliver
-  check('re-attested under epoch 2 and delivered (same opId)', live4.status === 0 && (await bridgeB.delivered(op3)), live4.status !== 0 ? (live4.stderr || live4.stdout).slice(-400) : /re-attest/.test(live4.stdout) ? 're-attest observed' : '');
+  const live4 = await relayUntil(() => bridgeB.delivered(op3)); // key 5 no longer attester → 6,7 re-sign under epoch 2 → deliver
+  check('re-attested under epoch 2 and delivered (same opId)', live4.ok, live4.ok && /re-attest/.test(live4.run.stdout) ? 're-attest observed' : `${live4.tries} pass(es)`);
   check('bob final balance 100+5-40+1 = 66 xSCI on B', (await tokenB.balanceOf(bob.b.address)) === U('66'));
 
   // ── summary ──
