@@ -1,0 +1,41 @@
+# SPINBRIDGE contracts — Foundry.
+#
+# ONE deployable artifact: evm_version = "london" (no PUSH0, no MCOPY). The CREATE2 address is a
+# function of the initcode hash, so a single build is what makes the bridge/token/factory land at
+# the SAME address on every rail chain — including Zilliqa EVM 32769, whose node is london-
+# conservative. `gascheck` (cancun) is kept only as a local dev/gas-comparison profile; never deploy from it.
+#
+# lib/ is gitignored and reproducible: `bash scripts/link-libs.sh` (symlinks the pinned local
+# OpenZeppelin 5.0.2 + forge-std 1.15.0 checkouts, or forge-installs the same pins).
+[profile.default]
+src                    = "src"
+test                   = "test"
+script                 = "script"
+out                    = "out"
+libs                   = ["lib"]
+solc                   = "0.8.24"
+evm_version            = "london"
+optimizer              = true
+optimizer_runs         = 200
+via_ir                 = false
+auto_detect_remappings = false
+remappings = [
+  "@openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/",
+  "forge-std/=lib/forge-std/src/",
+]
+fs_permissions = [{ access = "read-write", path = "./deployments" }]
+
+[profile.gascheck]
+evm_version = "cancun"
+
+[fuzz]
+runs = 512
+
+[fmt]
+line_length     = 110
+tab_width       = 4
+bracket_spacing = false
+
+[rpc_endpoints]
+anvil_a = "http://127.0.0.1:8545"
+anvil_b = "http://127.0.0.1:8546"

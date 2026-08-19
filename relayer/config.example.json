@@ -1,0 +1,11 @@
+{
+  "$comment": "SPINBRIDGE relayer config. NO KEYS HERE — attesters: env SPINBRIDGE_ATTESTER_PKS=0x..,0x.. ; relayer: env SPINBRIDGE_RELAYER_PK=0x..",
+  "threshold": 2,
+  "pollIntervalMs": 2000,
+  "confirmations": 0,
+  "stateFile": "./state.json",
+  "chains": [
+    { "chainId": 31337, "name": "anvil-a", "rpc": "http://127.0.0.1:8545", "bridge": "0x0000000000000000000000000000000000000000", "fromBlock": 0 },
+    { "chainId": 31338, "name": "anvil-b", "rpc": "http://127.0.0.1:8546", "bridge": "0x0000000000000000000000000000000000000000", "fromBlock": 0 }
+  ]
+}

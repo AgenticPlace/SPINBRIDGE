@@ -1,0 +1,13 @@
+{
+  "name": "spinbridge-relayer",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "SPINBRIDGE attester + relayer (dry-run by default; keys via env only)",
+  "scripts": {
+    "selftest": "node selftest.mjs",
+    "start": "node relayer.mjs",
+    "once": "node relayer.mjs --once"
+  },
+  "license": "MIT"
+}

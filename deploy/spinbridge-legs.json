@@ -1,0 +1,177 @@
+{
+  "name": "SPINBRIDGE — deploy legs",
+  "description": "One SpinBridge + one SpinXERC20Factory + one xERC20 per chain, all at the SAME address (CREATE2, london artifact). The canonical leg (where SCIEN·TIFIC lives) additionally carries a SpinXERC20Lockbox. Status is written by deploy/deploy-multichain.mjs (predict/status only — it never signs). Every leg below is NOT DEPLOYED: this repository has never signed a public-network transaction.",
+  "contracts": "contracts/src/{SpinBridge.sol, token/SpinXERC20Factory.sol, token/SpinXERC20.sol, token/SpinXERC20Lockbox.sol}",
+  "signingPath": "contracts/script/DeploySpinBridge.s.sol (forge script --broadcast) — same SALT_TAG/OWNER/FEE_COLLECTOR/ATTESTERS/THRESHOLD on every chain",
+  "saltTag": "spinbridge.v1",
+  "canonicalAsset": {
+    "symbol": "SCIENTIFIC",
+    "address": "0x99999923fAb5D50Df0F3b2F89a49d18EC82Bea79",
+    "note": "fixed-supply, no-mint/no-burn ERC-20 live on 1/10/8453/42161; the lockbox leg wraps it into xSCI. Which chain is 'canonical' is a governance decision — default Ethereum (1)."
+  },
+  "rail": [
+    "1",
+    "137",
+    "42161",
+    "10",
+    "81457",
+    "16602",
+    "32769"
+  ],
+  "expansion": [
+    "8453",
+    "56"
+  ],
+  "legs": [
+    {
+      "chainId": 1,
+      "name": "Ethereum",
+      "role": "canonical (lockbox)",
+      "evm": "london-safe",
+      "status": "not-deployed",
+      "lastProbe": "https://ethereum-rpc.publicnode.com: ok",
+      "predicted": {
+        "factory": "0xa2B529a8045A84eFB43C0d0F5de70Ec890561680",
+        "token": "0x5B07A4440d68C7617B6c737292250B70fa9C2cC5",
+        "bridge": null,
+        "lockbox": "0x05ee98c13345EE8E78bAb16890042F0231108CC6"
+      }
+    },
+    {
+      "chainId": 137,
+      "name": "Polygon",
+      "role": "remote",
+      "evm": "london-safe",
+      "status": "not-deployed",
+      "lastProbe": "https://polygon-bor-rpc.publicnode.com: ok",
+      "predicted": {
+        "factory": "0xa2B529a8045A84eFB43C0d0F5de70Ec890561680",
+        "token": "0x5B07A4440d68C7617B6c737292250B70fa9C2cC5",
+        "bridge": null,
+        "lockbox": null
+      }
+    },
+    {
+      "chainId": 42161,
+      "name": "Arbitrum One",
+      "role": "remote",
+      "evm": "london-safe",
+      "status": "not-deployed",
+      "lastProbe": "https://arbitrum-one-rpc.publicnode.com: ok",
+      "predicted": {
+        "factory": "0xa2B529a8045A84eFB43C0d0F5de70Ec890561680",
+        "token": "0x5B07A4440d68C7617B6c737292250B70fa9C2cC5",
+        "bridge": null,
+        "lockbox": null
+      }
+    },
+    {
+      "chainId": 10,
+      "name": "Optimism",
+      "role": "remote",
+      "evm": "london-safe",
+      "status": "not-deployed",
+      "lastProbe": "https://optimism-rpc.publicnode.com: ok",
+      "predicted": {
+        "factory": "0xa2B529a8045A84eFB43C0d0F5de70Ec890561680",
+        "token": "0x5B07A4440d68C7617B6c737292250B70fa9C2cC5",
+        "bridge": null,
+        "lockbox": null
+      }
+    },
+    {
+      "chainId": 81457,
+      "name": "Blast",
+      "role": "remote",
+      "evm": "london-safe",
+      "status": "not-deployed",
+      "lastProbe": "https://blast-rpc.publicnode.com: ok",
+      "predicted": {
+        "factory": "0xa2B529a8045A84eFB43C0d0F5de70Ec890561680",
+        "token": "0x5B07A4440d68C7617B6c737292250B70fa9C2cC5",
+        "bridge": null,
+        "lockbox": null
+      }
+    },
+    {
+      "chainId": 16602,
+      "name": "0G Galileo",
+      "role": "remote",
+      "evm": "london-safe",
+      "status": "not-deployed",
+      "lastProbe": "https://evmrpc-testnet.0g.ai: ok",
+      "predicted": {
+        "factory": "0xa2B529a8045A84eFB43C0d0F5de70Ec890561680",
+        "token": "0x5B07A4440d68C7617B6c737292250B70fa9C2cC5",
+        "bridge": null,
+        "lockbox": null
+      }
+    },
+    {
+      "chainId": 32769,
+      "name": "Zilliqa EVM",
+      "role": "remote (gamechain leg)",
+      "evm": "london REQUIRED (no PUSH0/MCOPY) — this is why the whole rail builds london",
+      "status": "not-deployed",
+      "lastProbe": "https://api.zilliqa.com: ok",
+      "predicted": {
+        "factory": "0xa2B529a8045A84eFB43C0d0F5de70Ec890561680",
+        "token": "0x5B07A4440d68C7617B6c737292250B70fa9C2cC5",
+        "bridge": null,
+        "lockbox": null
+      }
+    },
+    {
+      "chainId": 8453,
+      "name": "Base",
+      "role": "expansion",
+      "evm": "london-safe",
+      "status": "not-deployed",
+      "lastProbe": "https://base-rpc.publicnode.com: ok",
+      "predicted": {
+        "factory": "0xa2B529a8045A84eFB43C0d0F5de70Ec890561680",
+        "token": "0x5B07A4440d68C7617B6c737292250B70fa9C2cC5",
+        "bridge": null,
+        "lockbox": null
+      }
+    },
+    {
+      "chainId": 56,
+      "name": "BNB Smart Chain",
+      "role": "expansion",
+      "evm": "london-safe",
+      "status": "not-deployed",
+      "lastProbe": "https://bsc-rpc.publicnode.com: ok",
+      "predicted": {
+        "factory": "0xa2B529a8045A84eFB43C0d0F5de70Ec890561680",
+        "token": "0x5B07A4440d68C7617B6c737292250B70fa9C2cC5",
+        "bridge": null,
+        "lockbox": null
+      }
+    }
+  ],
+  "localProof": {
+    "chains": [
+      31337,
+      31338
+    ],
+    "harness": "scripts/e2e-anvil.sh",
+    "saltTag": "spinbridge.e2e.v1"
+  },
+  "predictedAddresses": {
+    "saltTag": "spinbridge.v1",
+    "factory": "0xa2B529a8045A84eFB43C0d0F5de70Ec890561680",
+    "token": "0x5B07A4440d68C7617B6c737292250B70fa9C2cC5",
+    "bridge": null,
+    "lockbox": "0x05ee98c13345EE8E78bAb16890042F0231108CC6",
+    "inputs": {
+      "owner": "0x10f7Ee226B16bea7f365Dc1eDEF159Fc1957D169",
+      "deployer": "0x10f7Ee226B16bea7f365Dc1eDEF159Fc1957D169",
+      "feeCollector": "0x0000000000000000000000000000000000000000",
+      "attesters": [],
+      "threshold": 0,
+      "tokenName": "SPIN xSCI",
+      "tokenSymbol": "xSCI"
+    }
+  }
+}

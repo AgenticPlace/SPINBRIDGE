@@ -1,0 +1,16 @@
+# foundry
+contracts/lib/
+contracts/out/
+contracts/cache/
+contracts/broadcast/
+contracts/deployments/*.json
+!contracts/deployments/.gitkeep
+# node
+node_modules/
+relayer/state*.json
+relayer/config.json
+scripts/e2e-*.log
+scripts/.e2e/
+# misc
+.env
+*.log

@@ -1,0 +1,13 @@
+{
+  "$comment": "SPINBRIDGE CREATE2 salt registry. All salts derive from SALT_TAG exactly as script/DeploySpinBridge.s.sol does: keccak256(abi.encodePacked(SALT_TAG, suffix)). The token salt is additionally namespaced by (deployer, symbol) inside SpinXERC20Factory. Change SALT_TAG only for a NEW address family — never reuse a tag with different constructor inputs.",
+  "saltTag": "spinbridge.v1",
+  "suffixes": {
+    "factory": ".factory",
+    "token": ".token",
+    "bridge": ".bridge",
+    "lockbox": ".lockbox",
+    "mockCanonical": ".mock-canonical"
+  },
+  "create2Deployer": "0x4e59b44847b379578588920cA78FbF26c0B4956C",
+  "e2eSaltTag": "spinbridge.e2e.v1"
+}

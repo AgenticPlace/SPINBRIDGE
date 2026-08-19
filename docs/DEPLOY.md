@@ -1,0 +1,86 @@
+# SPINBRIDGE — build, test, deploy
+
+> **This repository has never signed a public-network transaction.** Everything below is proven on two
+> local anvil chains. The signing path (`forge script`) is the same one you would use on the rail; the
+> Node tool only predicts and probes.
+
+## Toolchain
+
+* Foundry (`forge`/`anvil`/`cast`; verified with forge 0.3.0), Node ≥ 20, solc 0.8.24 (forge fetches it).
+* `contracts/lib/` is gitignored. `bash contracts/scripts/link-libs.sh` symlinks the pinned local checkouts
+  of **OpenZeppelin 5.0.2** and **forge-std 1.15.0**, or `git clone`s the same tags.
+  OZ **must** stay ≤ 5.0.x: 5.1+ uses `mcopy`, which does not compile under `london`.
+* ethers v6 for the relayer resolves from `$SPINBRIDGE_ETHERS`, the DeltaVerse vendored UMD, or
+  `npm i ethers@6` — no CDN.
+
+## One artifact, one address: why `evm_version = "london"`
+
+A CREATE2 address is `keccak256(0xff ‖ deployer ‖ salt ‖ keccak256(initcode))`. A cancun build and a
+london build have different initcode, hence different addresses. Zilliqa EVM (32769) does not accept
+PUSH0/MCOPY, so the whole rail builds **london** — one artifact, one address on every chain.
+`FOUNDRY_PROFILE=gascheck` builds cancun for local gas comparison only; never deploy from it.
+
+## Build & test
+
+```bash
+cd contracts && bash scripts/link-libs.sh
+forge build && FOUNDRY_PROFILE=gascheck forge build     # both profiles compile
+forge test -vv                                          # 46 tests (token 17, bridge 26, fuzz 3)
+forge snapshot && forge fmt --check
+node ../relayer/selftest.mjs                            # 40 checks, no RPC
+bash ../scripts/e2e-anvil.sh                            # two anvils, deploy both, relayer, 30 assertions
+```
+
+`contracts/tests/RESULTS.md` holds pasted output from the last run.
+
+## Salts
+
+`deploy/salts.json`. All salts are `keccak256(abi.encodePacked(SALT_TAG, suffix))` with suffixes
+`.factory .token .bridge .lockbox .mock-canonical`; the token salt is further namespaced by
+`(deployer, symbol)` inside the factory. Production tag `spinbridge.v1`; e2e tag `spinbridge.e2e.v1`.
+**Never reuse a tag with different constructor inputs** — you would get a different address and a
+confusing "drift" revert from the script.
+
+## The deploy script (`contracts/script/DeploySpinBridge.s.sol`)
+
+Env inputs (identical on every chain for identical addresses):
+
+| var | meaning | default |
+|---|---|---|
+| `SALT_TAG` | salt namespace | `spinbridge.v1` |
+| `OWNER` | bridge + token owner (Ownable2Step) | broadcaster |
+| `FEE_COLLECTOR` | immutable fee sink (bankon.eth in prod), 0 = no fee | 0 |
+| `ATTESTERS` | comma list | required |
+| `THRESHOLD` | M of N | required |
+| `PEER_CHAIN_IDS` | comma list of remote chain ids to wire | none |
+| `TOKEN_NAME` / `TOKEN_SYMBOL` | xERC20 | `SPIN xSCI` / `xSCI` |
+| `MINT_LIMIT` / `BURN_LIMIT` | this bridge's per-day limits on the token | 1000e18 |
+| `CANONICAL` | `none` · `deploy-mock` · `0x…` (canonical asset to lockbox on THIS chain) | `none` |
+| `MOCK_HOLDER` | who gets the mock's genesis supply | broadcaster |
+
+Per chain: `forge script script/DeploySpinBridge.s.sol --rpc-url <rpc> --private-key $PK --broadcast`
+(or `--ledger`). The script predicts each address, deploys only what is missing (idempotent), reverts on
+drift, wires `setLimits`/`setPeer`/`setRoute`/`setLockbox` when `OWNER == broadcaster`, and writes
+`contracts/deployments/<chainId>.json`.
+
+## Rail
+
+`deploy/spinbridge-legs.json` — the SCIEN·TIFIC Core-7 rail (1, 137, 42161, 10, 81457, 16602, 32769) plus
+Base and BSC as expansion. `node deploy/deploy-multichain.mjs` predicts every address from the built
+artifacts + env inputs and probes each leg (RPC reachable, CREATE2 deployer present, code at predicted
+addresses), writing statuses back. Last probe: all 9 legs reachable, deployer present everywhere,
+**all `not-deployed`**. Prediction was cross-checked against the forge script on anvil (identical).
+
+## Going live (checklist — none of this has been done)
+
+1. Decide the canonical chain for SCIEN·TIFIC (default Ethereum) and the attester operators (≥ 5,
+   threshold ≥ 3), owner multisig, guardian key, fee collector (bankon.eth), per-chain daily limits.
+2. Run the script on the canonical chain with `CANONICAL=0x99999923fAb5D50Df0F3b2F89a49d18EC82Bea79`,
+   then on each remote chain with `CANONICAL=none`, all with the same `PEER_CHAIN_IDS` set (every other
+   leg) — or wire peers/routes afterwards as the owner.
+3. `node deploy/deploy-multichain.mjs` → every leg `live` at the same addresses.
+4. Owner: `transferOwnership(multisig)` on each bridge and token → multisig `acceptOwnership` (2-step).
+5. Start ≥ threshold attesters (`relayer.mjs --role attester`) and one or more relayers (`--role relayer
+   --live`) with keys in env only; keep the guardian hot.
+6. Verify source on each explorer; record addresses in this file and in `spinbridge-legs.json`.
+7. Professional audit before opening limits above trivial amounts.

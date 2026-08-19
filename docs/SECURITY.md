@@ -1,0 +1,64 @@
+# SPINBRIDGE — security model and review
+
+**Trust model.** SPINBRIDGE is a *validator-set* bridge: `deliver` mints iff ≥ `threshold` of an
+owner-set attester list signed the message under the destination's EIP-712 domain and current epoch.
+There is no on-chain proof of the source chain; the honesty assumption is "fewer than `threshold`
+attester keys are compromised at once". Everything else in the design exists to (a) make forging a
+valid quorum impossible without those keys and (b) **bound the damage** if the assumption fails.
+
+The bound is the token layer: `SpinXERC20` grants *this bridge* a mint limit and a burn limit per chain
+that refill linearly over 24 h. Owner-set, issuer-controlled, and independent of the attester set.
+
+## Exploit-class map (from `~/DeltaVerse/docs/SPINTRADE_BRIDGE_EXPLOIT_REVIEW.md`, extended)
+
+| class (incident) | how it happened | SPINBRIDGE |
+|---|---|---|
+| **Signer-key compromise** (Ronin, Harmony, Orbit, Multichain) | validators/MPC keys stolen → unlimited mint/unlock | M-of-N with `threshold` you choose (recommend ≥ 3-of-5 independent operators); `setAttesters` **rotation bumps `attesterEpoch`** and voids every outstanding signature; `guardian` fast-pause; **per-bridge daily mint limit caps the loss per chain**; owner is `Ownable2Step` → multisig/OVERSEER |
+| **Arbitrary call / role hijack** (Poly Network) | cross-chain call to the privileged contract changed the keeper | no user-supplied targets or calldata anywhere; `deliver` does exactly one thing (`IXERC20.mint`); governance functions are owner-only and not reachable through a message |
+| **Verification bug / zero-default trust** (Nomad, BNB, Wormhole) | acceptable-root defaulted to trusted; proof check bypassed | attesters and threshold are set in the constructor (`threshold ≥ 1`); `delivered` defaults false → nothing is deliverable without a quorum; digest bound to `chainId` + `verifyingContract` + `epoch`; **strictly ascending unique signers** (no duplicate-signature threshold bypass); OZ `ECDSA.tryRecover` (rejects high-s / bad v) + explicit zero-address rejection; explicit `dstChainId`/`dstBridge`/`peer`/`route` checks so a message for another chain, another bridge, or an unrouted token is refused even if signed |
+| **Mint without lock** (Qubit) | fake deposit path minted the wrapped asset | canonical path credits *received* deltas twice (canonical→bridge, lockbox mint→bridge); `SpinXERC20Factory.deployLockbox` is **token-owner-only** and the token accepts a lockbox **once** (fixes two issues found in the ported source); the lockbox is unlimited only because it is 1:1 collateralised by construction |
+| **Approval / call-forwarding drains** (LI.FI, Socket) | router with arbitrary call + users' standing approvals | no forwarding; the bridge holds no standing approvals — `sendCanonical` uses an exact `forceApprove` consumed in the same call (asserted in tests: allowance 0 after) |
+| **Blind signing / UI substitution** (Radiant, Bybit) | signers approved what they could not read | attesters sign a **typed, human-readable EIP-712 struct** with every field the destination enforces; the relayer preflights `deliver` with `eth_call` and refuses to submit anything the contract would reject |
+| **Upgrade / proxy admin** (Multichain, many) | admin key or proxy upgrade path | not upgradeable, no proxy, no `delegatecall`, immutable fee collector |
+| **Reentrancy** | callbacks during mint/burn | `nonReentrant` on all three value paths; effects (`delivered[opId] = true`, nonce++) before interactions |
+| **Fee-on-transfer / non-standard tokens** (SPINTRADE audit F1) | crediting the requested amount, not the received | balance-delta accounting on both hops of `sendCanonical`; `SafeERC20`; the fee-on-transfer test proves the mint on B equals what is actually locked |
+| **Pause / kill switch abuse** (SPINTRADE F3, censorship concern) | | guardian can pause both value paths but **cannot unpause**; owner unpauses; a pause never moves funds |
+| **Per-tx / daily caps** (SPINTRADE F4) | | the xERC20 per-bridge limits are the daily cap; issuer-controlled, per chain |
+| **Stuck funds** (SPINTRADE F5 timeout-refund) | | there is **no escrow** to refund: value is burned at source and minted at destination. If the attester set is unavailable, funds are not lost — the owner rotates attesters (`epoch++`) and the new set re-attests the same opId (proven in tests + e2e). Residual: **liveness depends on governance being able to rotate**. |
+
+## Findings fixed while building (this repo)
+
+1. `SpinXERC20Factory` salt was caller-independent → anyone could pre-deploy "our" token address on an
+   undeployed chain as owner. **Fixed:** salt = `keccak256(deployer, salt, symbol)`.
+2. `deployLockbox` was permissionless and `setLockbox` re-settable → unlimited mint via a lockbox over a
+   worthless base token. **Fixed:** owner-only + set-once (`IXERC20_LockboxAlreadySet`).
+3. `sendCanonical` originally burned the amount *received from the user* rather than the amount *minted
+   by the lockbox* — a fee-on-transfer canonical would strand value. **Fixed** (caught by
+   `test_sendCanonical_feeOnTransferCanonical_creditsDelta`): burn the xERC20 delta.
+
+## Residual risks and operating requirements
+
+* **Attester opsec is the perimeter.** Independent operators, hardware keys, no shared hosting;
+  `threshold` ≥ ⌈N/2⌉+1; verify the typed data you sign. A stolen quorum is bounded by the daily
+  limits — set them to what you can afford to lose per chain per day, not to "unlimited".
+* **Owner key** must be a multisig with a timelock before any mainnet deployment (reuse the
+  `BridgeOracleMultisigTimelock` pattern from DeltaVerse or a Safe). Owner powers are large (attesters,
+  routes) but slow-moving; the guardian is the only fast key and it can only stop.
+* **Route/peer misconfiguration** cannot mint (both sides must agree) but can strand: a `send` to a
+  chain whose destination has no matching route burns and can never be delivered until the route is set.
+  The deploy script wires both sides symmetrically; check `deploy/spinbridge-legs.json` before opening a leg.
+* **Liveness** = attester availability + governance's ability to rotate. Monitor pooled-but-undelivered
+  opIds (the relayer state file lists them with reasons).
+* **xERC20 lockbox is unlimited by design.** Only register a lockbox over the *genuine* canonical asset;
+  the factory now enforces token-owner-only, once.
+* **Not audited.** 46 forge tests (incl. 3 × 512-run fuzz properties), 40 relayer self-tests and a
+  30-assertion two-chain e2e are evidence, not an audit. Commission a professional review before any
+  value goes live.
+
+## What was checked in this pass
+
+Access control (owner/guardian/attester separation), signature verification (domain, epoch, ordering,
+malleability, zero address, count bounds), replay, CEI + reentrancy guards, integer safety (0.8.24;
+fee ≤ 34 bps ⇒ `net ≥ 1` for any `amount ≥ 1`, asserted in fuzz), limit accounting (fuzz), fee
+accounting (fuzz), no arbitrary external calls, no standing approvals, deterministic-address salt
+binding, lockbox set-once, pause semantics, Ownable2Step handoff.
