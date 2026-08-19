@@ -21,7 +21,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: foundry-rs/foundry-toolchain@v1
-        with: { version: ${{ env.FOUNDRY_VERSION }} }
+        with:
+          version: ${{ env.FOUNDRY_VERSION }}
       - uses: actions/cache@v4
         with:
           path: |
@@ -47,7 +48,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: ${{ matrix.node }} }
+        with:
+          node-version: ${{ matrix.node }}
       - name: install ethers v6 for the relayer resolver (no vendored copy in CI)
         run: cd relayer && npm install
       - run: node relayer/selftest.mjs
@@ -72,7 +74,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: foundry-rs/foundry-toolchain@v1
-        with: { version: ${{ env.FOUNDRY_VERSION }} }
+        with:
+          version: ${{ env.FOUNDRY_VERSION }}
       - uses: actions/setup-node@v4
         with: { node-version: 20 }
       - uses: actions/setup-python@v5
