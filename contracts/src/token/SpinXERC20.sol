@@ -32,6 +32,10 @@ contract SpinXERC20 is ERC20, ERC20Permit, Ownable, IXERC20 {
     /// @notice The factory that deployed this token; the only address that may set the lockbox.
     address public immutable FACTORY;
 
+    /// @notice Token decimals — MUST equal the canonical asset's decimals when this token wraps one
+    ///         (the lockbox mints base units 1:1), e.g. 12 for wAR, 6 for USDC, 18 for SCIEN·TIFIC.
+    uint8 private immutable _DECIMALS;
+
     /// @notice The lockbox: mints/burns 1:1 against locked collateral, no rate limit. Set once.
     address public lockbox;
 
@@ -50,12 +54,17 @@ contract SpinXERC20 is ERC20, ERC20Permit, Ownable, IXERC20 {
     /// @notice Per-bridge mint/burn rate-limit state.
     mapping(address => Bridge) public bridges;
 
-    constructor(string memory name_, string memory symbol_, address factory_)
+    constructor(string memory name_, string memory symbol_, uint8 decimals_, address factory_)
         ERC20(name_, symbol_)
         ERC20Permit(name_)
         Ownable(factory_)
     {
         FACTORY = factory_;
+        _DECIMALS = decimals_;
+    }
+
+    function decimals() public view override returns (uint8) {
+        return _DECIMALS;
     }
 
     /* ─────────── configuration ─────────── */

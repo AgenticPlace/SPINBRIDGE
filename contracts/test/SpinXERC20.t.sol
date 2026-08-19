@@ -6,7 +6,7 @@ import {SpinXERC20Factory} from "../src/token/SpinXERC20Factory.sol";
 import {SpinXERC20} from "../src/token/SpinXERC20.sol";
 import {SpinXERC20Lockbox} from "../src/token/SpinXERC20Lockbox.sol";
 import {IXERC20} from "../src/interfaces/IXERC20.sol";
-import {MockStable} from "./mocks/MockTokens.sol";
+import {MockStable, MockWar} from "./mocks/MockTokens.sol";
 
 contract SpinXERC20Test is Test {
     SpinXERC20Factory factory;
@@ -26,7 +26,7 @@ contract SpinXERC20Test is Test {
         mints[0] = 1_000e18;
         burns[0] = 1_000e18;
         token = SpinXERC20(
-            factory.deployXERC20("SPIN USD", "USDs", bytes32("salt1"), owner, bridges, mints, burns)
+            factory.deployXERC20("SPIN USD", "USDs", 18, bytes32("salt1"), owner, bridges, mints, burns)
         );
     }
 
@@ -38,11 +38,12 @@ contract SpinXERC20Test is Test {
     /* ─────────── deterministic address ─────────── */
 
     function testFactoryPredictsDeployedAddress() public {
-        address predicted = factory.computeXERC20Address(address(this), "SPIN EUR", "EURs", bytes32("salt2"));
+        address predicted =
+            factory.computeXERC20Address(address(this), "SPIN EUR", "EURs", 18, bytes32("salt2"));
         address[] memory none = new address[](0);
         uint256[] memory noneU = new uint256[](0);
         address deployed =
-            factory.deployXERC20("SPIN EUR", "EURs", bytes32("salt2"), owner, none, noneU, noneU);
+            factory.deployXERC20("SPIN EUR", "EURs", 18, bytes32("salt2"), owner, none, noneU, noneU);
         assertEq(deployed, predicted);
     }
 
@@ -52,7 +53,7 @@ contract SpinXERC20Test is Test {
         address[] memory none = new address[](0);
         uint256[] memory noneU = new uint256[](0);
         vm.expectRevert();
-        factory.deployXERC20("SPIN USD", "USDs", bytes32("salt1"), owner, none, noneU, noneU);
+        factory.deployXERC20("SPIN USD", "USDs", 18, bytes32("salt1"), owner, none, noneU, noneU);
     }
 
     function testSaltIsBoundToDeployer_frontRunIsolation() public {
@@ -60,13 +61,14 @@ contract SpinXERC20Test is Test {
         // can pre-claim our token address on an undeployed chain with themselves as owner.
         address[] memory none = new address[](0);
         uint256[] memory noneU = new uint256[](0);
-        address ours = factory.computeXERC20Address(address(this), "SPIN USD", "USDs", bytes32("salt1"));
-        address theirs = factory.computeXERC20Address(address(0xBAD), "SPIN USD", "USDs", bytes32("salt1"));
+        address ours = factory.computeXERC20Address(address(this), "SPIN USD", "USDs", 18, bytes32("salt1"));
+        address theirs =
+            factory.computeXERC20Address(address(0xBAD), "SPIN USD", "USDs", 18, bytes32("salt1"));
         assertEq(ours, address(token));
         assertTrue(theirs != ours);
         vm.prank(address(0xBAD));
         address deployedByThem =
-            factory.deployXERC20("SPIN USD", "USDs", bytes32("salt1"), address(0xBAD), none, noneU, noneU);
+            factory.deployXERC20("SPIN USD", "USDs", 18, bytes32("salt1"), address(0xBAD), none, noneU, noneU);
         assertEq(deployedByThem, theirs);
         assertEq(token.owner(), owner); // ours untouched
     }
@@ -209,14 +211,65 @@ contract SpinXERC20Test is Test {
         address[] memory none = new address[](0);
         uint256[] memory noneU = new uint256[](0);
         vm.expectRevert(SpinXERC20Factory.InvalidOwner.selector);
-        factory.deployXERC20("X", "X", bytes32("x"), address(0), none, noneU, noneU);
+        factory.deployXERC20("X", "X", 18, bytes32("x"), address(0), none, noneU, noneU);
         vm.expectRevert(SpinXERC20Factory.InvalidOwner.selector);
-        factory.deployXERC20("X", "X", bytes32("x"), address(factory), none, noneU, noneU);
+        factory.deployXERC20("X", "X", 18, bytes32("x"), address(factory), none, noneU, noneU);
     }
 
     function testDifferentNameSameSymbolIsADifferentAddress() public view {
-        address a = factory.computeXERC20Address(address(this), "SPIN USD", "USDs", bytes32("salt9"));
-        address b = factory.computeXERC20Address(address(this), "Spin Dollar", "USDs", bytes32("salt9"));
+        address a = factory.computeXERC20Address(address(this), "SPIN USD", "USDs", 18, bytes32("salt9"));
+        address b = factory.computeXERC20Address(address(this), "Spin Dollar", "USDs", 18, bytes32("salt9"));
         assertTrue(a != b);
+    }
+
+    /* ─────────── decimals: the token must mirror its canonical (wAR = 12) ─────────── */
+
+    function testDecimalsAreConstructorSetAndInTheAddress() public {
+        address[] memory none = new address[](0);
+        uint256[] memory noneU = new uint256[](0);
+        address p12 = factory.computeXERC20Address(address(this), "SPIN xwAR", "xwAR", 12, bytes32("w"));
+        address p18 = factory.computeXERC20Address(address(this), "SPIN xwAR", "xwAR", 18, bytes32("w"));
+        assertTrue(p12 != p18); // decimals are part of the initcode ⇒ part of the address
+        SpinXERC20 xwar =
+            SpinXERC20(factory.deployXERC20("SPIN xwAR", "xwAR", 12, bytes32("w"), owner, none, noneU, noneU));
+        assertEq(address(xwar), p12);
+        assertEq(xwar.decimals(), 12);
+        assertEq(token.decimals(), 18);
+    }
+
+    function testLockboxWraps12DecimalCanonicalOneToOneInBaseUnits() public {
+        address[] memory none = new address[](0);
+        uint256[] memory noneU = new uint256[](0);
+        SpinXERC20 xwar =
+            SpinXERC20(factory.deployXERC20("SPIN xwAR", "xwAR", 12, bytes32("w"), owner, none, noneU, noneU));
+        MockWar war = new MockWar(alice);
+        vm.prank(owner);
+        address lb = factory.deployLockbox(address(xwar), address(war), bytes32("lbw"));
+        vm.startPrank(alice);
+        war.approve(lb, type(uint256).max);
+        SpinXERC20Lockbox(lb).deposit(5 * 10 ** 12); // 5 wAR
+        vm.stopPrank();
+        assertEq(xwar.balanceOf(alice), 5 * 10 ** 12); // 5 xwAR — same base units, same decimals
+        assertEq(xwar.decimals(), war.decimals());
+        vm.startPrank(alice);
+        xwar.approve(lb, 2 * 10 ** 12);
+        SpinXERC20Lockbox(lb).withdraw(2 * 10 ** 12);
+        vm.stopPrank();
+        assertEq(war.balanceOf(lb), 3 * 10 ** 12);
+        assertEq(xwar.balanceOf(alice), 3 * 10 ** 12);
+    }
+
+    function testBridgeLimitsAreInTokenBaseUnitsRegardlessOfDecimals() public {
+        address[] memory none = new address[](0);
+        uint256[] memory noneU = new uint256[](0);
+        SpinXERC20 xwar =
+            SpinXERC20(factory.deployXERC20("SPIN xwAR", "xwAR", 12, bytes32("w"), owner, none, noneU, noneU));
+        vm.prank(owner);
+        xwar.setLimits(bridgeA, 100 * 10 ** 12, 100 * 10 ** 12); // 100 wAR/day
+        vm.prank(bridgeA);
+        xwar.mint(alice, 100 * 10 ** 12);
+        vm.prank(bridgeA);
+        vm.expectRevert(IXERC20.IXERC20_NotHighEnoughLimits.selector);
+        xwar.mint(alice, 1);
     }
 }

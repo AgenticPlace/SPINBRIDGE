@@ -3,11 +3,14 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "SPINBRIDGE attester + relayer (dry-run by default; keys via env only)",
+  "description": "SPINBRIDGE attester + relayer (dry-run by default; keys via env only). ethers resolves from $SPINBRIDGE_ETHERS, the DeltaVerse vendored UMD, or node_modules (npm install).",
   "scripts": {
     "selftest": "node selftest.mjs",
     "start": "node relayer.mjs",
     "once": "node relayer.mjs --once"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "devDependencies": {
+    "ethers": "6.16.0"
+  }
 }

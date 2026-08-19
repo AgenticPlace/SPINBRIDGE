@@ -16,6 +16,7 @@
  *   node deploy/deploy-multichain.mjs                # probe every leg (tolerates unreachable RPCs)
  *   node deploy/deploy-multichain.mjs --offline      # predict only, no RPC
  *   node deploy/deploy-multichain.mjs --chains 1,32769
+ *   node deploy/deploy-multichain.mjs --offline --asset xwar     # another asset family (same factory/bridge)
  */
 import { readFileSync, writeFileSync, existsSync } from 'fs';
 import { resolve, dirname } from 'path';
@@ -29,6 +30,7 @@ const flag = (f) => argv.includes(f);
 const opt = (f, d) => { const i = argv.indexOf(f); return i >= 0 && argv[i + 1] ? argv[i + 1] : d; };
 const OFFLINE = flag('--offline');
 const ONLY = opt('--chains', '').split(',').map((s) => s.trim()).filter(Boolean);
+const ASSET_ID = opt('--asset', 'xsci');
 const CREATE2 = '0x4e59b44847b379578588920cA78FbF26c0B4956C';
 const ZERO = '0x0000000000000000000000000000000000000000';
 
@@ -45,8 +47,11 @@ const FEE_COLLECTOR = process.env.FEE_COLLECTOR || ZERO;
 const ATTESTERS = (process.env.ATTESTERS || '').split(',').map((s) => s.trim()).filter(Boolean);
 const THRESHOLD = Number(process.env.THRESHOLD || 0);
 const DEPLOYER = process.env.DEPLOYER || OWNER;                                             // broadcaster (token salt is bound to it)
-const TOKEN_NAME = process.env.TOKEN_NAME || 'SPIN xSCI';
-const TOKEN_SYMBOL = process.env.TOKEN_SYMBOL || 'xSCI';
+const ASSET = (legs.assets || {})[ASSET_ID];
+if (!ASSET) { console.error(`unknown asset family ${ASSET_ID}; known: ${Object.keys(legs.assets || {}).join(', ')}`); process.exit(2); }
+const TOKEN_NAME = process.env.TOKEN_NAME || ASSET.tokenName;
+const TOKEN_SYMBOL = process.env.TOKEN_SYMBOL || ASSET.tokenSymbol;
+const TOKEN_DECIMALS = Number(process.env.TOKEN_DECIMALS || ASSET.decimals || 18);
 
 function artifact(name) {
   const p = resolve(ROOT, `contracts/out/${name}.sol/${name}.json`);
@@ -65,21 +70,22 @@ const L = artifact('SpinXERC20Lockbox');
 
 const factoryAddr = create2(salt(salts.suffixes.factory), F.bytecode);
 const tokenSalt = keccak256(ethers.concat([getAddress(DEPLOYER), salt(salts.suffixes.token), ethers.toUtf8Bytes(TOKEN_SYMBOL)])); // factory._tokenSalt
-const tokenAddr = create2(tokenSalt, ethers.concat([T.bytecode, enc(['string', 'string', 'address'], [TOKEN_NAME, TOKEN_SYMBOL, factoryAddr])]), factoryAddr);
+const tokenAddr = create2(tokenSalt, ethers.concat([T.bytecode, enc(['string', 'string', 'uint8', 'address'], [TOKEN_NAME, TOKEN_SYMBOL, TOKEN_DECIMALS, factoryAddr])]), factoryAddr);
 const bridgeInputsKnown = ATTESTERS.length > 0 && THRESHOLD > 0;
 const bridgeAddr = bridgeInputsKnown
   ? create2(salt(salts.suffixes.bridge), ethers.concat([B.bytecode, enc(['address', 'address', 'address[]', 'uint256'], [OWNER, FEE_COLLECTOR, ATTESTERS, THRESHOLD])]))
   : null;
-const canonical = legs.canonicalAsset?.address;
-const lockboxSalt = keccak256(ethers.concat([salt(salts.suffixes.lockbox), tokenAddr, canonical]));
-const lockboxAddr = canonical ? create2(lockboxSalt, ethers.concat([L.bytecode, enc(['address', 'address'], [tokenAddr, canonical])]), factoryAddr) : null;
+const canonical = ASSET.canonical?.address || null;
+const lockboxAddr = canonical
+  ? create2(keccak256(ethers.concat([salt(salts.suffixes.lockbox), tokenAddr, canonical])), ethers.concat([L.bytecode, enc(['address', 'address'], [tokenAddr, canonical])]), factoryAddr)
+  : null;
 
 console.log(`SPINBRIDGE rail — predict/status (never signs)`);
-console.log(`  saltTag=${SALT_TAG} owner=${OWNER} deployer=${DEPLOYER} feeCollector=${FEE_COLLECTOR} token=${TOKEN_SYMBOL}`);
+console.log(`  asset=${ASSET_ID} token=${TOKEN_SYMBOL} (${TOKEN_NAME}, ${TOKEN_DECIMALS} dec) canonical=${canonical ?? 'TBD'} saltTag=${SALT_TAG} owner=${OWNER} deployer=${DEPLOYER} feeCollector=${FEE_COLLECTOR}`);
 console.log(`  factory  ${factoryAddr}`);
 console.log(`  token    ${tokenAddr}`);
 console.log(`  bridge   ${bridgeAddr ?? '(set ATTESTERS + THRESHOLD to predict — they are constructor inputs)'}`);
-console.log(`  lockbox  ${lockboxAddr ?? '(no canonical asset)'}  (canonical leg only)`);
+console.log(`  lockbox  ${lockboxAddr ?? '(canonical address TBD)'}  (canonical leg only)`);
 console.log('');
 
 async function probe(leg) {
@@ -105,14 +111,17 @@ async function probe(leg) {
   return rec;
 }
 
-const wanted = legs.legs.filter((l) => !ONLY.length || ONLY.includes(String(l.chainId)));
+const familyLegs = new Set((ASSET.legs || []).map(String));
+const wanted = legs.legs.filter((l) => familyLegs.has(String(l.chainId)) && (!ONLY.length || ONLY.includes(String(l.chainId))));
 const out = [];
 for (const leg of wanted) { const r = await probe(leg); out.push(r); }
 const w = (s, n) => String(s ?? '').padEnd(n);
 console.log(`${w('chain', 7)} ${w('name', 16)} ${w('status', 16)} probe`);
 for (const r of out) console.log(`${w(r.chainId, 7)} ${w(r.name, 16)} ${w(r.status, 16)} ${r.probe ?? ''}`);
 // write back statuses only (keep the file human-curated otherwise)
-for (const r of out) { const l = legs.legs.find((x) => x.chainId === r.chainId); l.status = r.status; l.lastProbe = r.probe; l.predicted = r.predicted; }
-legs.predictedAddresses = { saltTag: SALT_TAG, factory: factoryAddr, token: tokenAddr, bridge: bridgeAddr, lockbox: lockboxAddr, inputs: { owner: OWNER, deployer: DEPLOYER, feeCollector: FEE_COLLECTOR, attesters: ATTESTERS, threshold: THRESHOLD, tokenName: TOKEN_NAME, tokenSymbol: TOKEN_SYMBOL } };
+for (const r of out) { const l = legs.legs.find((x) => x.chainId === r.chainId); l.status = r.status; l.lastProbe = r.probe; l.predicted = { ...(l.predicted || {}), [ASSET_ID]: r.predicted }; }
+legs.predictedAddresses = legs.predictedAddresses || {};
+legs.predictedAddresses[ASSET_ID] = { saltTag: SALT_TAG, factory: factoryAddr, token: tokenAddr, bridge: bridgeAddr, lockbox: lockboxAddr, inputs: { owner: OWNER, deployer: DEPLOYER, feeCollector: FEE_COLLECTOR, attesters: ATTESTERS, threshold: THRESHOLD, tokenName: TOKEN_NAME, tokenSymbol: TOKEN_SYMBOL, tokenDecimals: TOKEN_DECIMALS, canonical } };
+if (ASSET.status !== 'live') ASSET.status = out.every((r) => r.status === 'live') && out.length ? 'live' : (out.some((r) => r.status === 'live' || r.status === 'partial') ? 'partial' : ASSET.status);
 writeFileSync(legsPath, JSON.stringify(legs, null, 2) + '\n');
 console.log(`\nwrote ${legsPath}`);

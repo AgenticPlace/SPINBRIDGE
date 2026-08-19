@@ -4,11 +4,6 @@
   "contracts": "contracts/src/{SpinBridge.sol, token/SpinXERC20Factory.sol, token/SpinXERC20.sol, token/SpinXERC20Lockbox.sol}",
   "signingPath": "contracts/script/DeploySpinBridge.s.sol (forge script --broadcast) — same SALT_TAG/OWNER/FEE_COLLECTOR/ATTESTERS/THRESHOLD on every chain",
   "saltTag": "spinbridge.v1",
-  "canonicalAsset": {
-    "symbol": "SCIENTIFIC",
-    "address": "0x99999923fAb5D50Df0F3b2F89a49d18EC82Bea79",
-    "note": "fixed-supply, no-mint/no-burn ERC-20 live on 1/10/8453/42161; the lockbox leg wraps it into xSCI. Which chain is 'canonical' is a governance decision — default Ethereum (1)."
-  },
   "rail": [
     "1",
     "137",
@@ -22,6 +17,53 @@
     "8453",
     "56"
   ],
+  "assetFamiliesNote": "Asset families SHARE the same SALT_TAG (spinbridge.v1) → the same factory and the same SpinBridge on every chain. A family is identified by {tokenName, tokenSymbol, decimals, canonical}: the factory namespaces the token salt by (deployer, symbol) and the lockbox salt by (token, canonical). Re-running the deploy script with another TOKEN_SYMBOL/CANONICAL adds only the new token (+ lockbox on the canonical chain) and its routes/limits; factory and bridge are found live and skipped.",
+  "assets": {
+    "xsci": {
+      "tokenName": "SPIN xSCI",
+      "tokenSymbol": "xSCI",
+      "decimals": 18,
+      "canonical": {
+        "symbol": "SCIENTIFIC",
+        "address": "0x99999923fAb5D50Df0F3b2F89a49d18EC82Bea79",
+        "note": "fixed-supply, no-mint/no-burn ERC-20 live on 1/10/8453/42161; the lockbox leg wraps it into xSCI. Which chain is 'canonical' is a governance decision — default Ethereum (1).",
+        "chainId": 1,
+        "decimals": 18
+      },
+      "legs": [
+        "1",
+        "137",
+        "42161",
+        "10",
+        "81457",
+        "16602",
+        "32769",
+        "8453",
+        "56"
+      ],
+      "status": "not-deployed"
+    },
+    "xwar": {
+      "tokenName": "SPIN xwAR",
+      "tokenSymbol": "xwAR",
+      "decimals": 12,
+      "canonical": {
+        "symbol": "wAR",
+        "address": null,
+        "chainId": 1,
+        "decimals": 12,
+        "note": "wARbridge WrappedToken(\"Wrapped AR\",\"wAR\",12) — NOT deployed (~/PYTHAI/wARbridge/wARbridge/deployment.md has no address). Fill after the watchmen deploy; the lockbox address is a function of it."
+      },
+      "legs": [
+        "1",
+        "8453",
+        "42161",
+        "10"
+      ],
+      "status": "planned",
+      "sourcing": "AR→wAR is wARbridge (Kraken → whitelisted watchmen custody → mintWrapped), driven by SPINTRADE middleware/arliq — NOT SPINBRIDGE. SPINBRIDGE only carries wAR→xwAR→L2 pools. See docs/INTEGRATION.md."
+    }
+  },
   "legs": [
     {
       "chainId": 1,
@@ -29,12 +71,24 @@
       "role": "canonical (lockbox)",
       "evm": "london-safe",
       "status": "not-deployed",
-      "lastProbe": "https://ethereum-rpc.publicnode.com: ok",
+      "lastProbe": "offline",
       "predicted": {
         "factory": "0xa2B529a8045A84eFB43C0d0F5de70Ec890561680",
         "token": "0x5B07A4440d68C7617B6c737292250B70fa9C2cC5",
         "bridge": null,
-        "lockbox": "0x05ee98c13345EE8E78bAb16890042F0231108CC6"
+        "lockbox": "0x05ee98c13345EE8E78bAb16890042F0231108CC6",
+        "xsci": {
+          "factory": "0x120F38b22e20De77126B8971C13Fe7a67c1F39aB",
+          "token": "0x30751F81439969c7aA91268844b1153509aFcc5B",
+          "bridge": null,
+          "lockbox": "0x3319Fe9a5CE844974979D0B88Bc302f77b713AD6"
+        },
+        "xwar": {
+          "factory": "0x120F38b22e20De77126B8971C13Fe7a67c1F39aB",
+          "token": "0x924fEa953a043DC6aeE6A31d826dBB0381040FdF",
+          "bridge": null,
+          "lockbox": null
+        }
       }
     },
     {
@@ -43,12 +97,18 @@
       "role": "remote",
       "evm": "london-safe",
       "status": "not-deployed",
-      "lastProbe": "https://polygon-bor-rpc.publicnode.com: ok",
+      "lastProbe": "offline",
       "predicted": {
         "factory": "0xa2B529a8045A84eFB43C0d0F5de70Ec890561680",
         "token": "0x5B07A4440d68C7617B6c737292250B70fa9C2cC5",
         "bridge": null,
-        "lockbox": null
+        "lockbox": null,
+        "xsci": {
+          "factory": "0x120F38b22e20De77126B8971C13Fe7a67c1F39aB",
+          "token": "0x30751F81439969c7aA91268844b1153509aFcc5B",
+          "bridge": null,
+          "lockbox": null
+        }
       }
     },
     {
@@ -57,12 +117,24 @@
       "role": "remote",
       "evm": "london-safe",
       "status": "not-deployed",
-      "lastProbe": "https://arbitrum-one-rpc.publicnode.com: ok",
+      "lastProbe": "offline",
       "predicted": {
         "factory": "0xa2B529a8045A84eFB43C0d0F5de70Ec890561680",
         "token": "0x5B07A4440d68C7617B6c737292250B70fa9C2cC5",
         "bridge": null,
-        "lockbox": null
+        "lockbox": null,
+        "xsci": {
+          "factory": "0x120F38b22e20De77126B8971C13Fe7a67c1F39aB",
+          "token": "0x30751F81439969c7aA91268844b1153509aFcc5B",
+          "bridge": null,
+          "lockbox": null
+        },
+        "xwar": {
+          "factory": "0x120F38b22e20De77126B8971C13Fe7a67c1F39aB",
+          "token": "0x924fEa953a043DC6aeE6A31d826dBB0381040FdF",
+          "bridge": null,
+          "lockbox": null
+        }
       }
     },
     {
@@ -71,12 +143,24 @@
       "role": "remote",
       "evm": "london-safe",
       "status": "not-deployed",
-      "lastProbe": "https://optimism-rpc.publicnode.com: ok",
+      "lastProbe": "offline",
       "predicted": {
         "factory": "0xa2B529a8045A84eFB43C0d0F5de70Ec890561680",
         "token": "0x5B07A4440d68C7617B6c737292250B70fa9C2cC5",
         "bridge": null,
-        "lockbox": null
+        "lockbox": null,
+        "xsci": {
+          "factory": "0x120F38b22e20De77126B8971C13Fe7a67c1F39aB",
+          "token": "0x30751F81439969c7aA91268844b1153509aFcc5B",
+          "bridge": null,
+          "lockbox": null
+        },
+        "xwar": {
+          "factory": "0x120F38b22e20De77126B8971C13Fe7a67c1F39aB",
+          "token": "0x924fEa953a043DC6aeE6A31d826dBB0381040FdF",
+          "bridge": null,
+          "lockbox": null
+        }
       }
     },
     {
@@ -85,12 +169,18 @@
       "role": "remote",
       "evm": "london-safe",
       "status": "not-deployed",
-      "lastProbe": "https://blast-rpc.publicnode.com: ok",
+      "lastProbe": "offline",
       "predicted": {
         "factory": "0xa2B529a8045A84eFB43C0d0F5de70Ec890561680",
         "token": "0x5B07A4440d68C7617B6c737292250B70fa9C2cC5",
         "bridge": null,
-        "lockbox": null
+        "lockbox": null,
+        "xsci": {
+          "factory": "0x120F38b22e20De77126B8971C13Fe7a67c1F39aB",
+          "token": "0x30751F81439969c7aA91268844b1153509aFcc5B",
+          "bridge": null,
+          "lockbox": null
+        }
       }
     },
     {
@@ -99,12 +189,18 @@
       "role": "remote",
       "evm": "london-safe",
       "status": "not-deployed",
-      "lastProbe": "https://evmrpc-testnet.0g.ai: ok",
+      "lastProbe": "offline",
       "predicted": {
         "factory": "0xa2B529a8045A84eFB43C0d0F5de70Ec890561680",
         "token": "0x5B07A4440d68C7617B6c737292250B70fa9C2cC5",
         "bridge": null,
-        "lockbox": null
+        "lockbox": null,
+        "xsci": {
+          "factory": "0x120F38b22e20De77126B8971C13Fe7a67c1F39aB",
+          "token": "0x30751F81439969c7aA91268844b1153509aFcc5B",
+          "bridge": null,
+          "lockbox": null
+        }
       }
     },
     {
@@ -113,12 +209,18 @@
       "role": "remote (gamechain leg)",
       "evm": "london REQUIRED (no PUSH0/MCOPY) — this is why the whole rail builds london",
       "status": "not-deployed",
-      "lastProbe": "https://api.zilliqa.com: ok",
+      "lastProbe": "offline",
       "predicted": {
         "factory": "0xa2B529a8045A84eFB43C0d0F5de70Ec890561680",
         "token": "0x5B07A4440d68C7617B6c737292250B70fa9C2cC5",
         "bridge": null,
-        "lockbox": null
+        "lockbox": null,
+        "xsci": {
+          "factory": "0x120F38b22e20De77126B8971C13Fe7a67c1F39aB",
+          "token": "0x30751F81439969c7aA91268844b1153509aFcc5B",
+          "bridge": null,
+          "lockbox": null
+        }
       }
     },
     {
@@ -127,12 +229,24 @@
       "role": "expansion",
       "evm": "london-safe",
       "status": "not-deployed",
-      "lastProbe": "https://base-rpc.publicnode.com: ok",
+      "lastProbe": "offline",
       "predicted": {
         "factory": "0xa2B529a8045A84eFB43C0d0F5de70Ec890561680",
         "token": "0x5B07A4440d68C7617B6c737292250B70fa9C2cC5",
         "bridge": null,
-        "lockbox": null
+        "lockbox": null,
+        "xsci": {
+          "factory": "0x120F38b22e20De77126B8971C13Fe7a67c1F39aB",
+          "token": "0x30751F81439969c7aA91268844b1153509aFcc5B",
+          "bridge": null,
+          "lockbox": null
+        },
+        "xwar": {
+          "factory": "0x120F38b22e20De77126B8971C13Fe7a67c1F39aB",
+          "token": "0x924fEa953a043DC6aeE6A31d826dBB0381040FdF",
+          "bridge": null,
+          "lockbox": null
+        }
       }
     },
     {
@@ -141,12 +255,18 @@
       "role": "expansion",
       "evm": "london-safe",
       "status": "not-deployed",
-      "lastProbe": "https://bsc-rpc.publicnode.com: ok",
+      "lastProbe": "offline",
       "predicted": {
         "factory": "0xa2B529a8045A84eFB43C0d0F5de70Ec890561680",
         "token": "0x5B07A4440d68C7617B6c737292250B70fa9C2cC5",
         "bridge": null,
-        "lockbox": null
+        "lockbox": null,
+        "xsci": {
+          "factory": "0x120F38b22e20De77126B8971C13Fe7a67c1F39aB",
+          "token": "0x30751F81439969c7aA91268844b1153509aFcc5B",
+          "bridge": null,
+          "lockbox": null
+        }
       }
     }
   ],
@@ -156,22 +276,48 @@
       31338
     ],
     "harness": "scripts/e2e-anvil.sh",
-    "saltTag": "spinbridge.e2e.v1"
+    "saltTag": "spinbridge.e2e.v1",
+    "assets": {
+      "xsci": "bash scripts/e2e-anvil.sh",
+      "xwar": "ASSET=xwar bash scripts/e2e-anvil.sh (12-dec mock canonical + lockbox)"
+    }
   },
   "predictedAddresses": {
-    "saltTag": "spinbridge.v1",
-    "factory": "0xa2B529a8045A84eFB43C0d0F5de70Ec890561680",
-    "token": "0x5B07A4440d68C7617B6c737292250B70fa9C2cC5",
-    "bridge": null,
-    "lockbox": "0x05ee98c13345EE8E78bAb16890042F0231108CC6",
-    "inputs": {
-      "owner": "0x10f7Ee226B16bea7f365Dc1eDEF159Fc1957D169",
-      "deployer": "0x10f7Ee226B16bea7f365Dc1eDEF159Fc1957D169",
-      "feeCollector": "0x0000000000000000000000000000000000000000",
-      "attesters": [],
-      "threshold": 0,
-      "tokenName": "SPIN xSCI",
-      "tokenSymbol": "xSCI"
+    "xsci": {
+      "saltTag": "spinbridge.v1",
+      "factory": "0x120F38b22e20De77126B8971C13Fe7a67c1F39aB",
+      "token": "0x30751F81439969c7aA91268844b1153509aFcc5B",
+      "bridge": null,
+      "lockbox": "0x3319Fe9a5CE844974979D0B88Bc302f77b713AD6",
+      "inputs": {
+        "owner": "0x10f7Ee226B16bea7f365Dc1eDEF159Fc1957D169",
+        "deployer": "0x10f7Ee226B16bea7f365Dc1eDEF159Fc1957D169",
+        "feeCollector": "0x0000000000000000000000000000000000000000",
+        "attesters": [],
+        "threshold": 0,
+        "tokenName": "SPIN xSCI",
+        "tokenSymbol": "xSCI",
+        "tokenDecimals": 18,
+        "canonical": "0x99999923fAb5D50Df0F3b2F89a49d18EC82Bea79"
+      }
+    },
+    "xwar": {
+      "saltTag": "spinbridge.v1",
+      "factory": "0x120F38b22e20De77126B8971C13Fe7a67c1F39aB",
+      "token": "0x924fEa953a043DC6aeE6A31d826dBB0381040FdF",
+      "bridge": null,
+      "lockbox": null,
+      "inputs": {
+        "owner": "0x10f7Ee226B16bea7f365Dc1eDEF159Fc1957D169",
+        "deployer": "0x10f7Ee226B16bea7f365Dc1eDEF159Fc1957D169",
+        "feeCollector": "0x0000000000000000000000000000000000000000",
+        "attesters": [],
+        "threshold": 0,
+        "tokenName": "SPIN xwAR",
+        "tokenSymbol": "xwAR",
+        "tokenDecimals": 12,
+        "canonical": null
+      }
     }
   }
 }

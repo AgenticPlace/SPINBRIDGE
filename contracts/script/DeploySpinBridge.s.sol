@@ -5,7 +5,7 @@ import {Script, console2} from "forge-std/Script.sol";
 import {SpinBridge} from "../src/SpinBridge.sol";
 import {SpinXERC20} from "../src/token/SpinXERC20.sol";
 import {SpinXERC20Factory} from "../src/token/SpinXERC20Factory.sol";
-import {MockCanonical} from "../test/mocks/MockTokens.sol";
+import {MockCanonical, MockWar} from "../test/mocks/MockTokens.sol";
 
 /// @title DeploySpinBridge — the ONLY signing path for SPINBRIDGE (anvil today, the real rail later).
 /// @notice Deterministic CREATE2 through the default deployer (Nick's factory, 0x4e59…956C — the same
@@ -24,9 +24,10 @@ import {MockCanonical} from "../test/mocks/MockTokens.sol";
 ///           ATTESTERS       a,b,c    attester addresses                  (required)
 ///           THRESHOLD       uint     M of N                              (required)
 ///           PEER_CHAIN_IDS  1,2,3    remote chain ids to wire            (default none)
-///           TOKEN_NAME/TOKEN_SYMBOL                                        (default "SPIN xSCI"/"xSCI")
+///           TOKEN_NAME/TOKEN_SYMBOL/TOKEN_DECIMALS                          (default "SPIN xSCI"/"xSCI"/18)
 ///           MINT_LIMIT/BURN_LIMIT  per-day limits for THIS bridge         (default 1000e18)
-///           CANONICAL       none | deploy-mock | 0x…   canonical asset to lockbox on this chain (default none)
+///           CANONICAL       none | deploy-mock | deploy-mock-war | 0x…   canonical asset to lockbox on this chain (default none)
+///                           deploy-mock = 18-dec fixed-supply (SCIEN·TIFIC shape); deploy-mock-war = 12-dec (wAR shape)
 ///           MOCK_HOLDER     address  who receives the mock's genesis supply (default: broadcaster)
 ///
 ///         Wiring (limits/peers/routes/lockbox) is only performed when OWNER == broadcaster; otherwise
@@ -42,6 +43,7 @@ contract DeploySpinBridge is Script {
     uint256[] internal peerChainIds;
     string internal tokenName;
     string internal tokenSymbol;
+    uint8 internal tokenDecimals;
     uint256 internal mintLimit;
     uint256 internal burnLimit;
     string internal canonicalCfg;
@@ -88,6 +90,7 @@ contract DeploySpinBridge is Script {
         peerChainIds = vm.envOr("PEER_CHAIN_IDS", ",", new uint256[](0));
         tokenName = vm.envOr("TOKEN_NAME", string("SPIN xSCI"));
         tokenSymbol = vm.envOr("TOKEN_SYMBOL", string("xSCI"));
+        tokenDecimals = uint8(vm.envOr("TOKEN_DECIMALS", uint256(18)));
         mintLimit = vm.envOr("MINT_LIMIT", uint256(1000e18));
         burnLimit = vm.envOr("BURN_LIMIT", uint256(1000e18));
         canonicalCfg = vm.envOr("CANONICAL", string("none"));
@@ -113,15 +116,19 @@ contract DeploySpinBridge is Script {
     }
 
     function _deployToken() internal {
-        address p = factory.computeXERC20Address(broadcaster, tokenName, tokenSymbol, tokenSalt);
+        address p =
+            factory.computeXERC20Address(broadcaster, tokenName, tokenSymbol, tokenDecimals, tokenSalt);
         if (p.code.length > 0) {
             token = SpinXERC20(p);
             console2.log("token (live)", p);
         } else {
             address[] memory none = new address[](0);
             uint256[] memory noneU = new uint256[](0);
-            token =
-                SpinXERC20(factory.deployXERC20(tokenName, tokenSymbol, tokenSalt, owner, none, noneU, noneU));
+            token = SpinXERC20(
+                factory.deployXERC20(
+                    tokenName, tokenSymbol, tokenDecimals, tokenSalt, owner, none, noneU, noneU
+                )
+            );
             require(address(token) == p, "token address drift");
             console2.log("token (deployed)", p);
         }
@@ -154,7 +161,20 @@ contract DeploySpinBridge is Script {
                 canonical = address(new MockCanonical{salt: canonSalt}(mockHolder));
                 require(canonical == p, "mock canonical address drift");
             }
-            console2.log("mock canonical", canonical);
+            console2.log("mock canonical (18 dec)", canonical);
+        } else if (_eq(canonicalCfg, "deploy-mock-war")) {
+            bytes32 warSalt = keccak256(abi.encodePacked(saltTag, ".mock-war"));
+            address p = computeCreate2Address(
+                warSalt, keccak256(abi.encodePacked(type(MockWar).creationCode, abi.encode(mockHolder)))
+            );
+            if (p.code.length > 0) {
+                canonical = p;
+            } else {
+                canonical = address(new MockWar{salt: warSalt}(mockHolder));
+                require(canonical == p, "mock wAR address drift");
+            }
+            require(tokenDecimals == 12, "TOKEN_DECIMALS must be 12 for the wAR-shaped canonical");
+            console2.log("mock wAR (12 dec)", canonical);
         } else if (!_eq(canonicalCfg, "none")) {
             canonical = vm.parseAddress(canonicalCfg);
             require(canonical.code.length > 0, "CANONICAL has no code on this chain");
@@ -212,6 +232,7 @@ contract DeploySpinBridge is Script {
         vm.serializeAddress(j, "factory", address(factory));
         vm.serializeAddress(j, "token", address(token));
         vm.serializeString(j, "tokenSymbol", tokenSymbol);
+        vm.serializeUint(j, "tokenDecimals", tokenDecimals);
         vm.serializeAddress(j, "bridge", address(bridge));
         vm.serializeAddress(j, "canonical", canonical);
         vm.serializeAddress(j, "lockbox", lockbox);

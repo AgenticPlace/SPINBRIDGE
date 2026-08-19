@@ -39,8 +39,9 @@ contract SpinXERC20Factory {
     error NotTokenOwner();
 
     /// @notice Deploy a sovereign token, optionally seeding per-bridge limits and owner.
-    /// @param name       ERC20 name.
-    /// @param symbol     ERC20 symbol.
+    /// @param name       ERC20 name (part of the initcode ⇒ part of the address).
+    /// @param symbol     ERC20 symbol (part of the initcode AND of the salt namespace).
+    /// @param decimals_  ERC20 decimals — equal to the canonical asset's when wrapping one (12 for wAR).
     /// @param salt       CREATE2 salt — same deployer + salt + params ⇒ same address every chain.
     /// @param owner      Address that will own the token (sets bridge limits).
     /// @param bridges    Bridges to seed with limits (parallel to the limit arrays).
@@ -49,6 +50,7 @@ contract SpinXERC20Factory {
     function deployXERC20(
         string memory name,
         string memory symbol,
+        uint8 decimals_,
         bytes32 salt,
         address owner,
         address[] memory bridges,
@@ -63,7 +65,7 @@ contract SpinXERC20Factory {
         if (owner == address(0) || owner == address(this)) revert InvalidOwner();
 
         bytes32 fullSalt = _tokenSalt(msg.sender, salt, symbol);
-        SpinXERC20 xerc20 = new SpinXERC20{salt: fullSalt}(name, symbol, address(this));
+        SpinXERC20 xerc20 = new SpinXERC20{salt: fullSalt}(name, symbol, decimals_, address(this));
         token = address(xerc20);
 
         for (uint256 i = 0; i < bridges.length; i++) {
@@ -95,14 +97,18 @@ contract SpinXERC20Factory {
     }
 
     /// @notice Predict the token address for (deployer, salt, params) before deploying.
-    function computeXERC20Address(address deployer, string memory name, string memory symbol, bytes32 salt)
-        external
-        view
-        returns (address)
-    {
+    function computeXERC20Address(
+        address deployer,
+        string memory name,
+        string memory symbol,
+        uint8 decimals_,
+        bytes32 salt
+    ) external view returns (address) {
         bytes32 fullSalt = _tokenSalt(deployer, salt, symbol);
         bytes32 initCodeHash = keccak256(
-            abi.encodePacked(type(SpinXERC20).creationCode, abi.encode(name, symbol, address(this)))
+            abi.encodePacked(
+                type(SpinXERC20).creationCode, abi.encode(name, symbol, decimals_, address(this))
+            )
         );
         return address(
             uint160(uint256(keccak256(abi.encodePacked(bytes1(0xff), address(this), fullSalt, initCodeHash))))

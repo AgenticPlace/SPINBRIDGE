@@ -1,0 +1,102 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FOUNDRY_VERSION: v0.3.0     # matches the toolchain the repo was proven with (forge 0.3.0)
+
+jobs:
+  contracts:
+    name: forge build + test (london + gascheck)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults: { run: { working-directory: contracts } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: foundry-rs/foundry-toolchain@v1
+        with: { version: ${{ env.FOUNDRY_VERSION }} }
+      - uses: actions/cache@v4
+        with:
+          path: |
+            contracts/lib
+            ~/.svm
+          key: libs-${{ runner.os }}-${{ hashFiles('contracts/scripts/link-libs.sh', 'contracts/foundry.toml') }}
+      - name: link libs (OZ 5.0.2 + forge-std 1.15.0 — clone path in CI)
+        run: bash scripts/link-libs.sh
+      - run: forge build
+      - run: FOUNDRY_PROFILE=gascheck forge build
+      - run: forge fmt --check
+      - run: forge test -vv
+      - name: gas snapshot (informational — fuzz gas is nondeterministic)
+        run: forge snapshot --diff
+        continue-on-error: true
+
+  relayer-and-sdk-js:
+    name: relayer selftest + JS SDK selftest (node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      matrix: { node: [20, 22] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: ${{ matrix.node }} }
+      - name: install ethers v6 for the relayer resolver (no vendored copy in CI)
+        run: cd relayer && npm install
+      - run: node relayer/selftest.mjs
+      - run: test -f sdk/js/selftest.mjs && node sdk/js/selftest.mjs || echo "sdk/js not present yet"
+
+  sdk-python:
+    name: python SDK unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install httpx pytest
+      - run: test -d sdk/python && python -m pytest sdk/python -q || echo "sdk/python not present yet"
+
+  e2e:
+    name: two-anvil end-to-end (deploy both, relayer, assertions)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    needs: [contracts, relayer-and-sdk-js]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: foundry-rs/foundry-toolchain@v1
+        with: { version: ${{ env.FOUNDRY_VERSION }} }
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: actions/cache@v4
+        with:
+          path: |
+            contracts/lib
+            ~/.svm
+          key: libs-${{ runner.os }}-${{ hashFiles('contracts/scripts/link-libs.sh', 'contracts/foundry.toml') }}
+      - run: pip install httpx pytest
+      - run: cd relayer && npm install
+      - run: bash contracts/scripts/link-libs.sh
+      - name: e2e (xSCI default asset)
+        run: bash scripts/e2e-anvil.sh
+      - name: e2e (12-decimal xwAR asset family)
+        run: ASSET=xwar bash scripts/e2e-anvil.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-artifacts
+          path: |
+            scripts/.e2e/*.log
+            scripts/.e2e/results.json
+            contracts/deployments/*.json
+          if-no-files-found: ignore
+          retention-days: 7

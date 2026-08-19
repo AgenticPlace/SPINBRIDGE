@@ -98,3 +98,21 @@ contract MockCanonical {
         emit Transfer(from, to, value);
     }
 }
+
+/// @dev The wAR shape: wARbridge's WrappedToken is a 12-decimal ERC-20 (AR has 12 decimals — winston)
+///      whose mint/burn are gated to the bridge. For the SPINBRIDGE anvil demo we only need a 12-dec
+///      canonical that a lockbox can hold, so this is a plain mintable 12-dec token with a genesis
+///      holder. Real wAR is minted only by the watchmen quorum.
+contract MockWar is ERC20 {
+    constructor(address genesisHolder) ERC20("Wrapped AR (mock)", "wAR") {
+        _mint(genesisHolder, 1_000_000 * 10 ** 12);
+    }
+
+    function decimals() public pure override returns (uint8) {
+        return 12;
+    }
+
+    function mint(address to, uint256 amount) external {
+        _mint(to, amount);
+    }
+}

@@ -5,6 +5,7 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"; ROOT="$(cd "$HERE/.." && pwd)"
 CHAIN_A=${CHAIN_A:-31337}; CHAIN_B=${CHAIN_B:-31338}
+ASSET=${ASSET:-xsci}   # xsci = 18-dec SCIEN·TIFIC-shaped canonical (default) | xwar = 12-dec wAR-shaped canonical
 PORT_A=${PORT_A:-8545};    PORT_B=${PORT_B:-8546}
 RPC_A="http://127.0.0.1:$PORT_A"; RPC_B="http://127.0.0.1:$PORT_B"
 WORK="$HERE/.e2e"; mkdir -p "$WORK"
@@ -36,11 +37,18 @@ cd "$ROOT/contracts"
 [ -e lib/forge-std/package.json ] || bash scripts/link-libs.sh
 rm -f "deployments/$CHAIN_A.json" "deployments/$CHAIN_B.json"
 export SALT_TAG=${SALT_TAG:-spinbridge.e2e.v1} ATTESTERS="$A5,$A6,$A7" THRESHOLD=2 MOCK_HOLDER=$ALICE
-echo "▶ deploying on A (canonical chain: mock SCIEN·TIFIC + lockbox)"
-PEER_CHAIN_IDS=$CHAIN_B CANONICAL=deploy-mock forge script script/DeploySpinBridge.s.sol --rpc-url "$RPC_A" --private-key $K0 --broadcast -q 2>&1 | grep -E '\(deployed\)|\(live\)|canonical|wired|wrote|Error|revert' || true
+case "$ASSET" in
+  xsci) export TOKEN_NAME="SPIN xSCI" TOKEN_SYMBOL=xSCI TOKEN_DECIMALS=18 MINT_LIMIT=1000000000000000000000 BURN_LIMIT=1000000000000000000000; CANON=deploy-mock ;;
+  xwar) export TOKEN_NAME="SPIN xwAR" TOKEN_SYMBOL=xwAR TOKEN_DECIMALS=12 MINT_LIMIT=1000000000000000 BURN_LIMIT=1000000000000000; CANON=deploy-mock-war ;;   # 1000 wAR/day at 12 dec
+  *) echo "unknown ASSET=$ASSET (xsci|xwar)"; exit 1 ;;
+esac
+echo "▶ deploying on A (canonical chain: $ASSET mock canonical + lockbox, $TOKEN_DECIMALS dec)"
+PEER_CHAIN_IDS=$CHAIN_B CANONICAL=$CANON forge script script/DeploySpinBridge.s.sol --rpc-url "$RPC_A" --private-key $K0 --broadcast -q 2>&1 | grep -E '\(deployed\)|\(live\)|canonical|wAR|wired|wrote|Error|revert' || true
 echo "▶ deploying on B (remote chain)"
 PEER_CHAIN_IDS=$CHAIN_A CANONICAL=none        forge script script/DeploySpinBridge.s.sol --rpc-url "$RPC_B" --private-key $K0 --broadcast -q 2>&1 | grep -E '\(deployed\)|\(live\)|wired|wrote|Error|revert' || true
 
-echo "▶ running e2e assertions"
+mkdir -p "$WORK/deployments-$ASSET" && cp "deployments/$CHAIN_A.json" "deployments/$CHAIN_B.json" "$WORK/deployments-$ASSET/"
+
+echo "▶ running e2e assertions ($ASSET)"
 cd "$ROOT"
 RPC_A=$RPC_A RPC_B=$RPC_B CHAIN_A=$CHAIN_A CHAIN_B=$CHAIN_B node scripts/e2e.mjs

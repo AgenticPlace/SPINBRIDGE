@@ -48,7 +48,7 @@ contract SpinBridgeTest is Test {
 
         // chain A
         vm.chainId(A);
-        tokenA = SpinXERC20(factory.deployXERC20("xSCI", "xSCI", bytes32("t"), owner, none, noneU, noneU));
+        tokenA = SpinXERC20(factory.deployXERC20("xSCI", "xSCI", 18, bytes32("t"), owner, none, noneU, noneU));
         bridgeA = new SpinBridge(owner, collector, att.all(), T);
         tokenA.setLimits(address(bridgeA), LIMIT, LIMIT);
         tokenA.setLimits(seed, type(uint256).max / 2, 0);
@@ -56,7 +56,7 @@ contract SpinBridgeTest is Test {
 
         // chain B
         vm.chainId(B);
-        tokenB = SpinXERC20(factory.deployXERC20("xSCI", "xSCI", bytes32("u"), owner, none, noneU, noneU));
+        tokenB = SpinXERC20(factory.deployXERC20("xSCI", "xSCI", 18, bytes32("u"), owner, none, noneU, noneU));
         bridgeB = new SpinBridge(owner, collector, att.all(), T);
         tokenB.setLimits(address(bridgeB), LIMIT, LIMIT);
         bridgeB.setGuardian(guardian);

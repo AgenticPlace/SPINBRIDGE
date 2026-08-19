@@ -1,5 +1,7 @@
 # SPINBRIDGE
 
+[![ci](https://github.com/AgenticPlace/SPINBRIDGE/actions/workflows/ci.yml/badge.svg)](https://github.com/AgenticPlace/SPINBRIDGE/actions/workflows/ci.yml)
+
 **A clean-room, MIT-licensed EVM↔EVM bridge: M-of-N attester settlement over an xERC20 (ERC-7281)
 token layer, deployed at the same address on every chain.**
 

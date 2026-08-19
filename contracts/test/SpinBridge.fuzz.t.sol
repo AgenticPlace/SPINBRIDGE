@@ -34,12 +34,14 @@ contract SpinBridgeFuzzTest is Test {
         address[] memory none = new address[](0);
         uint256[] memory noneU = new uint256[](0);
         vm.chainId(A);
-        tokenA =
-            SpinXERC20(factory.deployXERC20("xSCI", "xSCI", bytes32("t"), address(this), none, noneU, noneU));
+        tokenA = SpinXERC20(
+            factory.deployXERC20("xSCI", "xSCI", 18, bytes32("t"), address(this), none, noneU, noneU)
+        );
         tokenA.setLimits(seed, type(uint256).max / 2, 0);
         vm.chainId(B);
-        tokenB =
-            SpinXERC20(factory.deployXERC20("xSCI", "xSCI", bytes32("u"), address(this), none, noneU, noneU));
+        tokenB = SpinXERC20(
+            factory.deployXERC20("xSCI", "xSCI", 18, bytes32("u"), address(this), none, noneU, noneU)
+        );
     }
 
     function _pair(uint256 n, uint256 t, uint256 limitA, uint256 limitB)
