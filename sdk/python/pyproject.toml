@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "spinbridge-sdk"
+version = "0.1.0"
+description = "SPINBRIDGE client SDK: quote / build unsigned sends / status for the SpinBridge xERC20 bridge (read-only + unsigned; never holds a key)"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+dependencies = ["httpx>=0.27"]
+
+[project.optional-dependencies]
+test = ["pytest>=7"]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["spinbridge*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

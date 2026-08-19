@@ -17,6 +17,7 @@ import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import ethers, { JsonRpcProvider, Wallet, Contract, getAddress } from '../relayer/ethers.mjs';
 import { TYPES, domainFor, typedValue, opIdOf, normalizeMessage } from '../relayer/relay-logic.mjs';
+import { BRIDGE_ABI as SDK_BRIDGE_ABI, XERC20_ABI as SDK_XERC20_ABI, LOCKBOX_ABI as SDK_LOCKBOX_ABI, ERC20_ABI as SDK_ERC20_ABI } from '../sdk/js/abi.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '..');
@@ -38,31 +39,7 @@ const K = [
   '0x4bbbf85ce3377467afe5d46f804f221813b2bb87f24d81f60f1fcdbf7cbf4356', // 7 attester
 ];
 
-const BRIDGE_ABI = [
-  'function send(address token, uint256 amount, uint256 dstChainId, address recipient) returns (bytes32)',
-  'function sendCanonical(address xToken, uint256 amount, uint256 dstChainId, address recipient) returns (bytes32)',
-  'function deliver((uint256 srcChainId,address srcBridge,uint256 dstChainId,address dstBridge,address srcToken,address dstToken,address sender,address recipient,uint256 amount,uint256 nonce) m, bytes[] sigs)',
-  'function hashMessage((uint256 srcChainId,address srcBridge,uint256 dstChainId,address dstBridge,address srcToken,address dstToken,address sender,address recipient,uint256 amount,uint256 nonce) m, uint64 epoch) view returns (bytes32)',
-  'function delivered(bytes32) view returns (bool)',
-  'function outboundNonce() view returns (uint256)',
-  'function attesterEpoch() view returns (uint64)',
-  'function threshold() view returns (uint256)',
-  'function attesters() view returns (address[])',
-  'function DOMAIN_SEPARATOR() view returns (bytes32)',
-  'function setAttesters(address[] set, uint256 threshold)',
-  'function peers(uint256) view returns (address)',
-  'function routes(address,uint256) view returns (address)',
-  'function lockboxOf(address) view returns (address)',
-  'event Sent(bytes32 indexed opId, uint256 indexed dstChainId, address indexed recipient, (uint256 srcChainId,address srcBridge,uint256 dstChainId,address dstBridge,address srcToken,address dstToken,address sender,address recipient,uint256 amount,uint256 nonce) message)',
-  // errors so ethers decodes revert data by name
-  'error AlreadyDelivered()', 'error InsufficientSignatures()', 'error TooManySignatures()', 'error InvalidSignature()',
-  'error SignersNotAscending()', 'error NotAttester(address signer)', 'error UnknownPeer()', 'error UnknownRoute()',
-  'error WrongDestinationChain()', 'error WrongDestinationBridge()', 'error ZeroAmount()', 'error ZeroAddress()',
-  'error IXERC20_NotHighEnoughLimits()', 'error EnforcedPause()',
-];
-const ERC20_ABI = ['function balanceOf(address) view returns (uint256)', 'function approve(address,uint256) returns (bool)', 'function allowance(address,address) view returns (uint256)'];
-const XERC20_ABI = [...ERC20_ABI, 'function mintingCurrentLimitOf(address) view returns (uint256)', 'function burningCurrentLimitOf(address) view returns (uint256)'];
-const LOCKBOX_ABI = ['function withdraw(uint256)', 'function ERC20() view returns (address)'];
+const BRIDGE_ABI = SDK_BRIDGE_ABI, ERC20_ABI = SDK_ERC20_ABI, XERC20_ABI = SDK_XERC20_ABI, LOCKBOX_ABI = SDK_LOCKBOX_ABI;
 
 const results = [];
 const check = (name, cond, detail = '') => { results.push({ name, ok: !!cond, detail }); console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${detail ? '  — ' + detail : ''}`); };
@@ -210,7 +187,7 @@ async function main() {
   console.log('\n' + '─'.repeat(72));
   console.log(`SPINBRIDGE e2e: ${results.length - failed.length}/${results.length} passed`);
   for (const r of results) console.log(`  ${r.ok ? 'PASS' : 'FAIL'}  ${r.name}`);
-  writeFileSync(resolve(WORK, 'results.json'), JSON.stringify({ chainA: CHAIN_A, chainB: CHAIN_B, deployments: { a: dA, b: dB }, results }, null, 2));
+  writeFileSync(resolve(WORK, 'results.json'), JSON.stringify({ chainA: CHAIN_A, chainB: CHAIN_B, rpcA: RPC_A, rpcB: RPC_B, opId1, deployments: { a: dA, b: dB }, results }, null, 2));
   process.exit(failed.length ? 1 : 0);
 }
 main().catch((e) => { console.error('e2e crashed:', e); process.exit(2); });

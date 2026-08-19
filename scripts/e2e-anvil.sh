@@ -52,3 +52,11 @@ mkdir -p "$WORK/deployments-$ASSET" && cp "deployments/$CHAIN_A.json" "deploymen
 echo "▶ running e2e assertions ($ASSET)"
 cd "$ROOT"
 RPC_A=$RPC_A RPC_B=$RPC_B CHAIN_A=$CHAIN_A CHAIN_B=$CHAIN_B node scripts/e2e.mjs
+
+echo "▶ SDK live tests (JS, then Python if pytest is available)"
+RPC_A=$RPC_A RPC_B=$RPC_B CHAIN_A=$CHAIN_A CHAIN_B=$CHAIN_B node sdk/js/sdk.test.mjs
+if python3 -c "import pytest, httpx" 2>/dev/null; then
+  SPINBRIDGE_E2E=1 RPC_A=$RPC_A RPC_B=$RPC_B CHAIN_A=$CHAIN_A CHAIN_B=$CHAIN_B python3 -m pytest sdk/python -q
+else
+  echo "(python pytest/httpx not available — skipping Python SDK live test)"
+fi
