@@ -20,7 +20,7 @@ deliver(Message, sigs) on B: peer ✓ route ✓ replay ✓ quorum ✓ ──▶ 
 * **No upgrade path, no arbitrary calls, no standing approvals, no zero-default trust.** Attester
   rotation bumps an epoch that voids outstanding signatures without orphaning undelivered messages.
 
-Status: **fully proven locally, never deployed.** 46 forge tests (3 fuzz properties × 512 runs), 40 relayer
+Status: **fully proven locally, never deployed.** 48 forge tests (3 fuzz properties × 512 runs), 40 relayer
 self-tests, 30-assertion two-chain end-to-end — see `contracts/tests/RESULTS.md`. Not audited.
 
 ## Layout
@@ -42,7 +42,7 @@ docs/               ARCHITECTURE · SECURITY · DEPLOY · RELAYER · TECH_MAP (r
 ## Quickstart
 
 ```bash
-cd contracts && bash scripts/link-libs.sh && forge test        # 46/46
+cd contracts && bash scripts/link-libs.sh && forge test        # 48/48
 node ../relayer/selftest.mjs                                    # 40/40
 bash ../scripts/e2e-anvil.sh                                    # 30/30 on two anvils (needs anvil, forge, node)
 node ../deploy/deploy-multichain.mjs --offline                  # predicted rail addresses

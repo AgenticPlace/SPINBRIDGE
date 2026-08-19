@@ -18,7 +18,9 @@ import {SpinXERC20Lockbox} from "./SpinXERC20Lockbox.sol";
 ///         token address is a pure function of (factory, deployer, salt, symbol, name) and is
 ///         identical everywhere.
 ///
-///         Hardening vs the SPINTRADE source:
+///         Full technical notes, the address formula and the audit history: `SpinXERC20Factory.md`.
+///
+///         Hardening vs the SPINTRADE source (now also applied upstream):
 ///         1. The CREATE2 salt is namespaced by `msg.sender`. The token initcode does NOT include
 ///            `owner`, so with a caller-independent salt anyone could pre-deploy "our" token address
 ///            on a chain we have not reached yet with THEMSELVES as owner (and set bridge limits).
@@ -26,11 +28,14 @@ import {SpinXERC20Lockbox} from "./SpinXERC20Lockbox.sol";
 ///         2. `deployLockbox` is restricted to the token owner, and the token accepts a lockbox once.
 ///            Otherwise anyone could register a lockbox over a worthless base token and mint the
 ///            xERC20 without limit (Qubit class).
+///         3. `owner` must be a real owner: zero and the factory itself (which can never call
+///            `setLimits`, freezing the token's bridge policy forever) are rejected up front.
 contract SpinXERC20Factory {
     event XERC20Deployed(address indexed token, string symbol, bytes32 salt, address indexed deployer);
     event LockboxDeployed(address indexed lockbox, address indexed token, address baseToken);
 
     error LengthMismatch();
+    error InvalidOwner();
     error NotTokenOwner();
 
     /// @notice Deploy a sovereign token, optionally seeding per-bridge limits and owner.
@@ -53,6 +58,9 @@ contract SpinXERC20Factory {
         if (bridges.length != mintLimits.length || bridges.length != burnLimits.length) {
             revert LengthMismatch();
         }
+        // The factory can never call setLimits, so a factory-owned token would have a frozen bridge
+        // policy forever; zero would revert inside Ownable anyway — reject both up front.
+        if (owner == address(0) || owner == address(this)) revert InvalidOwner();
 
         bytes32 fullSalt = _tokenSalt(msg.sender, salt, symbol);
         SpinXERC20 xerc20 = new SpinXERC20{salt: fullSalt}(name, symbol, address(this));
@@ -64,9 +72,7 @@ contract SpinXERC20Factory {
 
         // Hand ownership to the intended owner; the factory keeps only the lockbox-setting power
         // (FACTORY is immutable in the token) and exercises it only on the owner's instruction.
-        if (owner != address(this)) {
-            xerc20.transferOwnership(owner);
-        }
+        xerc20.transferOwnership(owner);
 
         emit XERC20Deployed(token, symbol, salt, msg.sender);
     }

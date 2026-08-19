@@ -4,29 +4,30 @@ Captured 2026-08-19T03:42Z on this machine. Toolchain: forge 0.3.0 (70cd140 2025
 
 Reproduce: `cd contracts && bash scripts/link-libs.sh && forge test` · `node relayer/selftest.mjs` · `bash scripts/e2e-anvil.sh`
 
-## 1. forge test — 46/46 (token 17 · bridge 26 · fuzz 3 × 512 runs)
+## 1. forge test — 48/48 (token 19 · bridge 26 · fuzz 3 × 512 runs) — re-captured after the factory audit
 
 ```
-
-Ran 17 tests for test/SpinXERC20.t.sol:SpinXERC20Test
+Ran 19 tests for test/SpinXERC20.t.sol:SpinXERC20Test
 [PASS] testBridgeCannotExceedMintLimit() (gas: 24087)
-[PASS] testBridgeMintsWithinLimit() (gas: 77560)
+[PASS] testBridgeMintsWithinLimit() (gas: 77538)
 [PASS] testBurnConsumesBurnLimit() (gas: 92945)
-[PASS] testBurnRequiresAllowanceWhenCallerIsNotUser() (gas: 78534)
-[PASS] testFactoryPredictsDeployedAddress() (gas: 1446452)
+[PASS] testBurnRequiresAllowanceWhenCallerIsNotUser() (gas: 78512)
+[PASS] testDifferentNameSameSymbolIsADifferentAddress() (gas: 55577)
+[PASS] testFactoryPredictsDeployedAddress() (gas: 1446498)
+[PASS] testInvalidOwnerRejected() (gas: 17081)
 [PASS] testLimitRefillsLinearlyOverOneDay() (gas: 76746)
-[PASS] testLimitsTooHighReverts() (gas: 15460)
+[PASS] testLimitsTooHighReverts() (gas: 15526)
 [PASS] testLockboxCanOnlyBeSetOnce() (gas: 1997633)
 [PASS] testLockboxWithdrawReleasesCollateral() (gas: 1192653)
 [PASS] testLockboxWrapsAndBypassesLimits() (gas: 1164337)
 [PASS] testOnlyFactoryCanSetLockbox() (gas: 8945)
 [PASS] testOnlyOwnerSetsLimits() (gas: 58621)
 [PASS] testOnlyTokenOwnerCanDeployLockbox() (gas: 494080)
-[PASS] testOwnerIsTheIntendedOwnerNotFactory() (gas: 12929)
-[PASS] testSaltIsBoundToDeployer_frontRunIsolation() (gas: 1482579)
-[PASS] testSameSaltSameParamsWouldCollide() (gas: 1040430339)
+[PASS] testOwnerIsTheIntendedOwnerNotFactory() (gas: 12907)
+[PASS] testSaltIsBoundToDeployer_frontRunIsolation() (gas: 1482625)
+[PASS] testSameSaltSameParamsWouldCollide() (gas: 1040430340)
 [PASS] testUnknownBridgeHasZeroLimit() (gas: 21962)
-Suite result: ok. 17 passed; 0 failed; 0 skipped; finished in 6.53ms (6.28ms CPU time)
+Suite result: ok. 19 passed; 0 failed; 0 skipped; finished in 25.23ms (18.45ms CPU time)
 
 Ran 26 tests for test/SpinBridge.t.sol:SpinBridgeTest
 [PASS] test_badSignatureBytes_and_malleatedS_revert() (gas: 255122)
@@ -55,15 +56,15 @@ Ran 26 tests for test/SpinBridge.t.sol:SpinBridgeTest
 [PASS] test_unsortedSigners_reverts() (gas: 181245)
 [PASS] test_wrongDstBridge_reverts() (gas: 154622)
 [PASS] test_wrongDstChain_reverts() (gas: 154491)
-Suite result: ok. 26 passed; 0 failed; 0 skipped; finished in 45.72ms (54.80ms CPU time)
+Suite result: ok. 26 passed; 0 failed; 0 skipped; finished in 105.44ms (111.17ms CPU time)
 
 Ran 3 tests for test/SpinBridge.fuzz.t.sol:SpinBridgeFuzzTest
-[PASS] testFuzz_amountsFeesLimits(uint96,uint16,uint96) (runs: 512, μ: 5812522, ~: 5816830)
+[PASS] testFuzz_amountsFeesLimits(uint96,uint16,uint96) (runs: 512, μ: 5812997, ~: 5816830)
 [PASS] testFuzz_opIdUnique(uint256,uint256,uint256,uint256,address,address) (runs: 512, μ: 4061, ~: 4061)
-[PASS] testFuzz_quorum(uint8,uint8,uint8) (runs: 512, μ: 5817841, ~: 5791932)
-Suite result: ok. 3 passed; 0 failed; 0 skipped; finished in 1.11s (1.95s CPU time)
+[PASS] testFuzz_quorum(uint8,uint8,uint8) (runs: 512, μ: 5809963, ~: 5791703)
+Suite result: ok. 3 passed; 0 failed; 0 skipped; finished in 1.56s (2.92s CPU time)
 
-Ran 3 test suites in 1.11s (1.17s CPU time): 46 tests passed, 0 failed, 0 skipped (46 total tests)
+Ran 3 test suites in 1.56s (1.69s CPU time): 48 tests passed, 0 failed, 0 skipped (48 total tests)
 ```
 
 ## 2. relayer selftest — 40/40 (pure logic; digest/opId vectors pinned against the forge test)

@@ -25,7 +25,7 @@ PUSH0/MCOPY, so the whole rail builds **london** — one artifact, one address o
 ```bash
 cd contracts && bash scripts/link-libs.sh
 forge build && FOUNDRY_PROFILE=gascheck forge build     # both profiles compile
-forge test -vv                                          # 46 tests (token 17, bridge 26, fuzz 3)
+forge test -vv                                          # 48 tests (token 19, bridge 26, fuzz 3)
 forge snapshot && forge fmt --check
 node ../relayer/selftest.mjs                            # 40 checks, no RPC
 bash ../scripts/e2e-anvil.sh                            # two anvils, deploy both, relayer, 30 assertions

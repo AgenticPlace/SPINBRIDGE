@@ -51,7 +51,7 @@ that refill linearly over 24 h. Owner-set, issuer-controlled, and independent of
   opIds (the relayer state file lists them with reasons).
 * **xERC20 lockbox is unlimited by design.** Only register a lockbox over the *genuine* canonical asset;
   the factory now enforces token-owner-only, once.
-* **Not audited.** 46 forge tests (incl. 3 × 512-run fuzz properties), 40 relayer self-tests and a
+* **Not audited.** 48 forge tests (incl. 3 × 512-run fuzz properties), 40 relayer self-tests and a
   30-assertion two-chain e2e are evidence, not an audit. Commission a professional review before any
   value goes live.
 

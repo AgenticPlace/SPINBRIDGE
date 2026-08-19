@@ -204,4 +204,19 @@ contract SpinXERC20Test is Test {
         assertEq(token.owner(), owner);
         assertEq(token.FACTORY(), address(factory));
     }
+
+    function testInvalidOwnerRejected() public {
+        address[] memory none = new address[](0);
+        uint256[] memory noneU = new uint256[](0);
+        vm.expectRevert(SpinXERC20Factory.InvalidOwner.selector);
+        factory.deployXERC20("X", "X", bytes32("x"), address(0), none, noneU, noneU);
+        vm.expectRevert(SpinXERC20Factory.InvalidOwner.selector);
+        factory.deployXERC20("X", "X", bytes32("x"), address(factory), none, noneU, noneU);
+    }
+
+    function testDifferentNameSameSymbolIsADifferentAddress() public view {
+        address a = factory.computeXERC20Address(address(this), "SPIN USD", "USDs", bytes32("salt9"));
+        address b = factory.computeXERC20Address(address(this), "Spin Dollar", "USDs", bytes32("salt9"));
+        assertTrue(a != b);
+    }
 }
