@@ -28,10 +28,22 @@ forge build && FOUNDRY_PROFILE=gascheck forge build     # both profiles compile
 forge test -vv                                          # 48 tests (token 19, bridge 26, fuzz 3)
 forge snapshot && forge fmt --check
 node ../relayer/selftest.mjs                            # 40 checks, no RPC
-bash ../scripts/e2e-anvil.sh                            # two anvils, deploy both, relayer, 30 assertions
+bash ../scripts/e2e-anvil.sh                            # two anvils, deploy both, relayer, 30 assertions + SDK live tests
+ASSET=xwar bash ../scripts/e2e-anvil.sh                 # the 12-decimal family
+node ../sdk/js/selftest.mjs && python3 -m pytest ../sdk/python -q   # SDK unit tests (CI runs all of this)
 ```
 
 `contracts/tests/RESULTS.md` holds pasted output from the last run.
+
+## Asset families (xSCI, xwAR, …)
+
+One `SALT_TAG` ⇒ one factory and one bridge per chain. A **family** is `{TOKEN_NAME, TOKEN_SYMBOL,
+TOKEN_DECIMALS, CANONICAL}`: the factory namespaces the token salt by (deployer, symbol) and the lockbox salt
+by (token, canonical). Re-running the script with another symbol adds only the token (+ lockbox on its
+canonical chain) and wires routes/limits — factory and bridge are found live. `deploy/spinbridge-legs.json →
+assets` lists the families; `node deploy/deploy-multichain.mjs --asset xwar` predicts/probes one.
+**`TOKEN_DECIMALS` must equal the canonical's decimals** (the lockbox is 1:1 in base units): 18 for
+SCIEN·TIFIC, 12 for wAR. Decimals are part of the initcode ⇒ part of the address.
 
 ## Salts
 
@@ -53,9 +65,9 @@ Env inputs (identical on every chain for identical addresses):
 | `ATTESTERS` | comma list | required |
 | `THRESHOLD` | M of N | required |
 | `PEER_CHAIN_IDS` | comma list of remote chain ids to wire | none |
-| `TOKEN_NAME` / `TOKEN_SYMBOL` | xERC20 | `SPIN xSCI` / `xSCI` |
+| `TOKEN_NAME` / `TOKEN_SYMBOL` / `TOKEN_DECIMALS` | xERC20 (decimals = canonical's) | `SPIN xSCI` / `xSCI` / 18 |
 | `MINT_LIMIT` / `BURN_LIMIT` | this bridge's per-day limits on the token | 1000e18 |
-| `CANONICAL` | `none` · `deploy-mock` · `0x…` (canonical asset to lockbox on THIS chain) | `none` |
+| `CANONICAL` | `none` · `deploy-mock` (18-dec fixed-supply mock) · `deploy-mock-war` (12-dec mock) · `0x…` | `none` |
 | `MOCK_HOLDER` | who gets the mock's genesis supply | broadcaster |
 
 Per chain: `forge script script/DeploySpinBridge.s.sol --rpc-url <rpc> --private-key $PK --broadcast`

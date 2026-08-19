@@ -35,10 +35,13 @@ contracts/          Foundry (solc 0.8.24, evm london, OZ 5.0.2)
   test/                              SpinXERC20.t.sol · SpinBridge.t.sol · SpinBridge.fuzz.t.sol
   tests/RESULTS.md                   pasted evidence from the last full run
   script/DeploySpinBridge.s.sol      the ONLY signing path: predict → deploy-if-missing → wire → deployments/<chainId>.json
-relayer/            attester + relayer (Node, ethers v6 vendored; dry-run default; keys via env only; pure logic + selftest)
+relayer/            attester + relayer (Node, ethers v6 vendored/npm; dry-run default; keys via env only; pure logic + selftest)
+sdk/                client SDK — js/ (SpinBridgeClient: quote / buildSend / send / status / waitDelivered) and python/ (spinbridge-sdk,
+                    httpx-only, unsigned; used by SPINTRADE's "bridged route" venue); vectors.json pins selectors/topics for both
 scripts/            e2e-anvil.sh + e2e.mjs — two chains, real deploy, real relayer, 30 assertions
 deploy/             spinbridge-legs.json (rail status), salts.json, deploy-multichain.mjs (predict/probe only — never signs)
-docs/               ARCHITECTURE · SECURITY · DEPLOY · RELAYER · TECH_MAP (research, corrected) · REFERENCE_SET (research)
+docs/               ARCHITECTURE · SECURITY · DEPLOY · RELAYER · INTEGRATION (SPINBRIDGE ⟂ SPINTRADE ⟂ wARbridge boundary) · TECH_MAP · REFERENCE_SET
+.github/workflows/  ci.yml — forge (london + gascheck) · relayer + JS SDK selftests (node 20/22) · Python SDK · two-anvil e2e for both asset families
 ```
 
 ## Quickstart
@@ -60,6 +63,8 @@ node ../deploy/deploy-multichain.mjs --offline                  # predicted rail
 | `london` for the whole rail | one initcode hash ⇒ one address, and Zilliqa EVM needs it |
 | fee in the bridged token, ≤ 34 bps, immutable collector | matches the BANKON fibonacci ladder cap; a caller can never set the fee |
 | guardian pause-only | fast stop without a fast restart key |
+| token `decimals` set at deploy (12 for xwAR) | the lockbox mints base units 1:1, so the xERC20 must mirror its canonical's decimals or every wallet misdisplays by 10^6 |
+| SPINTRADE/wARbridge stay outside | see `docs/INTEGRATION.md`: SPINBRIDGE is transport; CEX/AR/custody live elsewhere and call the SDK |
 
 ## Licence
 
