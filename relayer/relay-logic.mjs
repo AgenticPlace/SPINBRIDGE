@@ -22,11 +22,12 @@ export const TYPES = {
     { name: 'recipient', type: 'address' },
     { name: 'amount', type: 'uint256' },
     { name: 'nonce', type: 'uint256' },
+    { name: 'payloadHash', type: 'bytes32' },
     { name: 'epoch', type: 'uint64' },
   ],
 };
 
-export const MESSAGE_FIELDS = ['srcChainId', 'srcBridge', 'dstChainId', 'dstBridge', 'srcToken', 'dstToken', 'sender', 'recipient', 'amount', 'nonce'];
+export const MESSAGE_FIELDS = ['srcChainId', 'srcBridge', 'dstChainId', 'dstBridge', 'srcToken', 'dstToken', 'sender', 'recipient', 'amount', 'nonce', 'payloadHash'];
 
 /** EIP-712 domain of the DESTINATION bridge — chainId + verifyingContract bind a signature to one bridge on one chain. */
 export function domainFor(chainId, bridge) {
@@ -58,6 +59,13 @@ export function normalizeMessage(raw) {
   const m = {};
   for (const f of MESSAGE_FIELDS) {
     if (raw[f] === undefined || raw[f] === null) throw new Error(`message missing field ${f}`);
+    if (f === 'payloadHash') {
+      // 0x0…0 for a plain transfer; for a swap-on-arrival route the hash of the order the recipient settles
+      const h = String(raw[f]).toLowerCase();
+      if (!/^0x[0-9a-f]{64}$/.test(h)) throw new Error(`payloadHash must be 32 bytes, got ${raw[f]}`);
+      m[f] = h;
+      continue;
+    }
     m[f] = /Id$|^amount$|^nonce$/.test(f) ? BigInt(raw[f]) : getAddress(String(raw[f]));
   }
   return m;

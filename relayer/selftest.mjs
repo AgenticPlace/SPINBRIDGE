@@ -16,15 +16,17 @@ const VEC = {
   srcChainId: 31337, srcBridge: B1, dstChainId: 31338, dstBridge: B1,
   srcToken: '0x2222222222222222222222222222222222222222', dstToken: '0x2222222222222222222222222222222222222222',
   sender: '0x3333333333333333333333333333333333333333', recipient: '0x4444444444444444444444444444444444444444',
-  amount: '1000000000000000000', nonce: 7,
+  amount: '1000000000000000000', nonce: 7, payloadHash: '0x' + '00'.repeat(32),
 };
 console.log('vectors (must equal the forge test)');
-eq(messageTypehash(), '0x7aeb9bd5f035a5848260128c6231c5dc248ef92f24b79724e1907ba9bf51411b', 'MESSAGE_TYPEHASH');
-eq(digest(VEC, 1, 31338, B1), '0x61201ae5ee8e984b107085ac962d2c58a8c4696b396ff0dffabc1c6a0b157dd7', 'digest vector');
+eq(messageTypehash(), '0x1d5ba03daf8c8d9306f9294e98bc318852719dff128c7f889c157f979554f2f1', 'MESSAGE_TYPEHASH');
+eq(digest(VEC, 1, 31338, B1), '0x6e54fe52663e882bb9940e886e50f81452d12ea0bff3e09521fc46ccc2f427df', 'digest vector');
 eq(opIdOf(31337, B1, 7), '0xdc286b046ce8bfeb8085b52408c30c8b7ed5918e1b1c276b6172cdc4cf30252e', 'opId vector');
 ok(digest(VEC, 2, 31338, B1) !== digest(VEC, 1, 31338, B1), 'epoch changes the digest');
 ok(digest(VEC, 1, 31337, B1) !== digest(VEC, 1, 31338, B1), 'chainId changes the digest (domain)');
 ok(digest(VEC, 1, 31338, '0x2222222222222222222222222222222222222222') !== digest(VEC, 1, 31338, B1), 'bridge changes the digest (domain)');
+ok(digest({ ...VEC, payloadHash: '0x' + 'ab'.repeat(32) }, 1, 31338, B1) !== digest(VEC, 1, 31338, B1), 'payloadHash changes the digest (a swap order is signed)');
+eq(digest({ ...VEC, payloadHash: '0x' + 'ab'.repeat(32) }, 1, 31338, B1), '0x281354ed7e1c3c361c2ca18b2db5e6e39fdefbce6301f2a3558eb9fe95e0e14b', 'digest vector with a payload');
 
 console.log('normalize / json');
 const m = normalizeMessage(VEC);
@@ -32,6 +34,7 @@ eq(typeof m.amount, 'bigint', 'amount is bigint');
 eq(m.srcBridge, getAddress(B1), 'addresses checksummed');
 eq(messageToJson(m).amount, '1000000000000000000', 'json round-trip amount');
 let threw = false; try { normalizeMessage({ ...VEC, nonce: undefined }); } catch { threw = true; } ok(threw, 'missing field throws');
+let threwPayload = false; try { normalizeMessage({ ...VEC, payloadHash: '0x1234' }); } catch { threwPayload = true; } ok(threwPayload, 'a payloadHash that is not 32 bytes throws');
 
 console.log('signing round trip');
 const w1 = new Wallet('0x0000000000000000000000000000000000000000000000000000000000000001');

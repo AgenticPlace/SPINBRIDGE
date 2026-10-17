@@ -6,7 +6,7 @@ deliberately separable:
 | layer | contract | who decides |
 |---|---|---|
 | **Token** — xERC20 / ERC-7281 | `SpinXERC20` (+ `SpinXERC20Factory`, `SpinXERC20Lockbox`) | the token **issuer**: which bridges may mint/burn, and how much per day |
-| **Settlement** — validator set | `SpinBridge` (one per chain, same address everywhere) | the bridge **owner**: attester set, threshold, peers, routes, fee, guardian |
+| **Settlement** — validator set | `SpinBridge` (one per chain, same address everywhere) | the bridge **owner**: attester set, threshold, peers, routes, guardian |
 
 The token never trusts "the bridge"; it grants *this* bridge a per-day mint limit and a per-day burn
 limit that refill linearly over 24 h. That is the whole security argument in one line: **a total
@@ -18,8 +18,8 @@ compromise of the bridge can move at most one day's limit per chain before the g
       chain A (source)                          attesters                        chain B (destination)
 ┌────────────────────────┐            ┌────────────────────────────┐        ┌────────────────────────────┐
 │ user ─send()─▶ SpinBridge│           │ watch Sent on A            │        │ anyone ─deliver(m, sigs)─▶ │
-│   ├ fee → FEE_COLLECTOR │  Sent(opId,│ check B: peer/route/epoch  │ sigs   │   SpinBridge               │
-│   └ xSCI.burn(user,net) │──Message)─▶│ sign EIP-712 under B's     │───────▶│   ├ dst chain/bridge == me │
+│   (no fee: whole amt)  │  Sent(opId,│ check B: peer/route/epoch  │ sigs   │   SpinBridge               │
+│   └ xSCI.burn(user,amt) │──Message)─▶│ sign EIP-712 under B's     │───────▶│   ├ dst chain/bridge == me │
 │     (A-bridge BURN limit)│           │   domain, epoch = B.epoch  │        │   ├ peers[srcChain]==srcBr │
 └────────────────────────┘            └────────────────────────────┘        │   ├ routes[dstTok][src]==  │
                                                                              │   ├ !delivered[opId]       │
@@ -30,9 +30,14 @@ compromise of the bridge can move at most one day's limit per chain before the g
                                                                              └────────────────────────────┘
 ```
 
-* **`send(token, amount, dstChainId, recipient)`** — checks `peers[dst]` and `routes[token][dst]`, takes
-  the fee (`feeBps ≤ 34`, immutable collector; zero collector = no fee), burns `net` from the caller
-  through the token's per-bridge burn limit, and emits `Sent(opId, dstChainId, recipient, Message)`.
+* **`send(token, amount, dstChainId, recipient)`** — checks `peers[dst]` and `routes[token][dst]`, burns the
+  whole `amount` from the caller through the token's per-bridge burn limit, and emits
+  `Sent(opId, dstChainId, recipient, Message)`. There is no bridge fee. BANKON's one fee is PHI, paid in native
+  coin and charged by SPINTRADE's route before it calls the bridge.
+* **`sendWithPayload(…, bytes32 payloadHash)`** and **`sendCanonicalWithPayload`** — the same, plus a hash that
+  the attesters sign as part of the message. SPINTRADE uses it for swap-on-arrival: the recipient is
+  `SpinArrival`, and `payloadHash = keccak256(order)`. The bridge never reads the hash, calls the recipient or
+  learns about pools. The arrival contract checks the hash. A plain `send` carries `0x0`.
 * **`sendCanonical(xToken, amount, dst, recipient)`** — for a canonical asset (SCIEN·TIFIC on its home
   chain): pulls the canonical token (credits the *received* delta), wraps it 1:1 through the
   owner-registered lockbox into the xERC20 (credits the *minted* delta), then burns exactly as `send`.
@@ -59,14 +64,15 @@ struct Message { uint256 srcChainId; address srcBridge; uint256 dstChainId; addr
   **not** include the epoch, so an attester rotation voids outstanding signatures without orphaning
   the message: the new set simply re-signs and the same opId delivers (proven in `test_epochBump…`
   and the e2e).
-* `MESSAGE_TYPEHASH = 0x7aeb9bd5…411b`; pinned digest vector `0x61201ae5…7dd7` (forge test ↔ relayer
-  selftest share it).
+* `Message` has 11 fields: `…, amount, nonce, bytes32 payloadHash`. `MESSAGE_TYPEHASH = 0x1d5ba03d…f2f1`.
+  Pinned digest vectors: plain `0x6e54fe52…427df`, payload `0xab…ab` `0x281354ed…e14b`. The forge tests, the
+  relayer selftest and `sdk/vectors.json` share them.
 
 ## Roles
 
 | role | powers | intended holder |
 |---|---|---|
-| **owner** (`Ownable2Step`) | `setAttesters` (bumps epoch), `setPeer`, `setRoute`, `setLockbox`, `setFeeBps`, `setGuardian`, `unpause`, `pause` | OVERLORD → handed to a multisig / OVERSEER (2-step) |
+| **owner** (`Ownable2Step`) | `setAttesters` (bumps epoch), `setPeer`, `setRoute`, `setLockbox`, `setGuardian`, `unpause`, `pause` | OVERLORD → handed to a multisig / OVERSEER (2-step) |
 | **guardian** | `pause` only | a fast single key / bot; can stop, can never restart |
 | **attesters** (M-of-N ≤ 32) | sign messages off-chain | independent operators, hardware keys |
 | **relayer** | submits `deliver` | anyone — permissionless; gas-payer only |
@@ -86,8 +92,9 @@ can pre-claim our token address on a chain we have not reached yet.
 
 ## Non-goals (v1)
 
-* No generic message passing / arbitrary calls — one message type, one action (mint).
+* No generic message passing / arbitrary calls — one message type, one action (mint). `payloadHash` is data the
+  recipient checks. It is not a call.
 * No auto-unwrap on delivery (recipients call `lockbox.withdraw` on the canonical chain).
 * No optimistic/intent fast-fill lane and no external verifier network (LayerZero/CCIP/Hyperlane); the
   attester set *is* the verifier. Either can be layered later behind the same `Message`.
-* No fee-in-native; the fee is taken in the bridged token.
+* No bridge fee of any kind. PHI (native coin, 100% to bankon.eth) is charged by SPINTRADE, not here.

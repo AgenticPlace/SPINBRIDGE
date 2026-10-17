@@ -122,7 +122,7 @@ async function main() {
   check('relayer --live delivers A→B', live.ok, `${live.tries} pass(es)`);
   check('bob received 100 xSCI on B', (await tokenB.balanceOf(bob.b.address)) === AMT);
   check('B mint limit consumed by exactly 100', (await tokenB.mintingCurrentLimitOf(dB.bridge)) === BigInt(dB.mintLimit) - AMT);
-  const m1 = normalizeMessage({ srcChainId: CHAIN_A, srcBridge: dA.bridge, dstChainId: CHAIN_B, dstBridge: dB.bridge, srcToken: dA.token, dstToken: dB.token, sender: alice.a.address, recipient: bob.b.address, amount: AMT, nonce: nonce0 });
+  const m1 = normalizeMessage({ srcChainId: CHAIN_A, srcBridge: dA.bridge, dstChainId: CHAIN_B, dstBridge: dB.bridge, srcToken: dA.token, dstToken: dB.token, sender: alice.a.address, recipient: bob.b.address, amount: AMT, nonce: nonce0, payloadHash: ethers.ZeroHash });
   const epochB = await bridgeB.attesterEpoch();
   const domB = domainFor(CHAIN_B, dB.bridge);
   const sigsB = await Promise.all(attesterWallets.map((w) => w.signTypedData(domB, TYPES, typedValue(m1, epochB))));
@@ -163,6 +163,20 @@ async function main() {
   check('lockbox.withdraw returns canonical 1:1', (await canon.balanceOf(alice.a.address)) === canonBefore - U('105') + U('40'));
   check('lockbox holds exactly what is still bridged out (65)', (await canon.balanceOf(dA.lockbox)) === U('65'));
 
+  // ── 4b. payload: a swap-on-arrival order's hash travels inside the signed message ──
+  const H = ethers.keccak256(ethers.toUtf8Bytes('spinarrival-order:e2e'));
+  await (await canon.connect(alice.a).approve(dA.bridge, U('2'))).wait();
+  const nonceP = await bridgeA.outboundNonce();
+  const rcP = await (await bridgeA.connect(alice.a).sendCanonicalWithPayload(dA.token, U('2'), CHAIN_B, bob.b.address, H)).wait();
+  const sentP = rcP.logs.map((l) => { try { return bridgeA.interface.parseLog(l); } catch { return null; } }).find((l) => l && l.name === 'Sent');
+  check('sendCanonicalWithPayload: Sent carries the payloadHash', sentP && sentP.args.message[10] === H);
+  const mP = normalizeMessage({ ...m1, amount: U('2'), nonce: nonceP, payloadHash: H });
+  const stripped = (await Promise.all(attesterWallets.map(async (w) => ({ a: w.address, s: await w.signTypedData(domB, TYPES, typedValue({ ...mP, payloadHash: ethers.ZeroHash }, epochB)) })))).sort((x, y) => (BigInt(x.a) < BigInt(y.a) ? -1 : 1));
+  check('sigs over a stripped payloadHash refused', await revertsWith(bridgeB.deliver.staticCall(mP, stripped.slice(0, 2).map((x) => x.s))));
+  const liveP = await relayUntil(() => bridgeB.delivered(opIdOf(CHAIN_A, dA.bridge, nonceP)));
+  check('relayer delivers the payload message (hash attested end to end)', liveP.ok, `${liveP.tries} pass(es)`);
+  check('no bridge fee: the whole amount arrives (bob 65+2 = 67)', (await tokenB.balanceOf(bob.b.address)) === U('67'));
+
   // ── 5. attester rotation ──
   await (await canon.connect(alice.a).approve(dA.bridge, U('1'))).wait();
   const nonce3 = await bridgeA.outboundNonce();
@@ -180,7 +194,7 @@ async function main() {
   check('stale epoch-1 sigs refused after rotation', await revertsWith(bridgeB.deliver.staticCall(m3, stale.slice(0, 2))));
   const live4 = await relayUntil(() => bridgeB.delivered(op3)); // key 5 no longer attester → 6,7 re-sign under epoch 2 → deliver
   check('re-attested under epoch 2 and delivered (same opId)', live4.ok, live4.ok && /re-attest/.test(live4.run.stdout) ? 're-attest observed' : `${live4.tries} pass(es)`);
-  check('bob final balance 100+5-40+1 = 66 xSCI on B', (await tokenB.balanceOf(bob.b.address)) === U('66'));
+  check('bob final balance 100+5-40+2+1 = 68 xSCI on B', (await tokenB.balanceOf(bob.b.address)) === U('68'));
 
   // ── summary ──
   const failed = results.filter((r) => !r.ok);

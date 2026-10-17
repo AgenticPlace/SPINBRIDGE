@@ -5,7 +5,7 @@
  * For every leg in deploy/spinbridge-legs.json it:
  *   1. predicts the CREATE2 addresses (factory, bridge, token, lockbox) from the built artifacts in
  *      contracts/out + deploy/salts.json + the same inputs the forge script would use
- *      (OWNER, FEE_COLLECTOR, ATTESTERS, THRESHOLD, DEPLOYER, TOKEN_NAME/SYMBOL from env or --dry defaults),
+ *      (OWNER, ATTESTERS, THRESHOLD, DEPLOYER, TOKEN_NAME/SYMBOL from env or --dry defaults),
  *   2. probes the chain (RPC reachable? Nick's CREATE2 deployer present? code at the predicted addresses?),
  *   3. writes the status back into spinbridge-legs.json (rpc_unreachable | no_factory | not-deployed | live)
  *      and prints a table.
@@ -43,7 +43,6 @@ const rpcMap = existsSync(rpcMapPath) ? JSON.parse(readFileSync(rpcMapPath, 'utf
 // inputs that determine the initcode — MUST match what the forge script is run with
 const SALT_TAG = process.env.SALT_TAG || legs.saltTag || salts.saltTag;
 const OWNER = process.env.OWNER || '0x10f7Ee226B16bea7f365Dc1eDEF159Fc1957D169';        // bankon.eth (OVERLORD) by default
-const FEE_COLLECTOR = process.env.FEE_COLLECTOR || ZERO;
 const ATTESTERS = (process.env.ATTESTERS || '').split(',').map((s) => s.trim()).filter(Boolean);
 const THRESHOLD = Number(process.env.THRESHOLD || 0);
 const DEPLOYER = process.env.DEPLOYER || OWNER;                                             // broadcaster (token salt is bound to it)
@@ -73,7 +72,7 @@ const tokenSalt = keccak256(ethers.concat([getAddress(DEPLOYER), salt(salts.suff
 const tokenAddr = create2(tokenSalt, ethers.concat([T.bytecode, enc(['string', 'string', 'uint8', 'address'], [TOKEN_NAME, TOKEN_SYMBOL, TOKEN_DECIMALS, factoryAddr])]), factoryAddr);
 const bridgeInputsKnown = ATTESTERS.length > 0 && THRESHOLD > 0;
 const bridgeAddr = bridgeInputsKnown
-  ? create2(salt(salts.suffixes.bridge), ethers.concat([B.bytecode, enc(['address', 'address', 'address[]', 'uint256'], [OWNER, FEE_COLLECTOR, ATTESTERS, THRESHOLD])]))
+  ? create2(salt(salts.suffixes.bridge), ethers.concat([B.bytecode, enc(['address', 'address[]', 'uint256'], [OWNER, ATTESTERS, THRESHOLD])]))
   : null;
 const canonical = ASSET.canonical?.address || null;
 const lockboxAddr = canonical
@@ -81,7 +80,7 @@ const lockboxAddr = canonical
   : null;
 
 console.log(`SPINBRIDGE rail — predict/status (never signs)`);
-console.log(`  asset=${ASSET_ID} token=${TOKEN_SYMBOL} (${TOKEN_NAME}, ${TOKEN_DECIMALS} dec) canonical=${canonical ?? 'TBD'} saltTag=${SALT_TAG} owner=${OWNER} deployer=${DEPLOYER} feeCollector=${FEE_COLLECTOR}`);
+console.log(`  asset=${ASSET_ID} token=${TOKEN_SYMBOL} (${TOKEN_NAME}, ${TOKEN_DECIMALS} dec) canonical=${canonical ?? 'TBD'} saltTag=${SALT_TAG} owner=${OWNER} deployer=${DEPLOYER}`);
 console.log(`  factory  ${factoryAddr}`);
 console.log(`  token    ${tokenAddr}`);
 console.log(`  bridge   ${bridgeAddr ?? '(set ATTESTERS + THRESHOLD to predict — they are constructor inputs)'}`);
@@ -121,7 +120,7 @@ for (const r of out) console.log(`${w(r.chainId, 7)} ${w(r.name, 16)} ${w(r.stat
 // write back statuses only (keep the file human-curated otherwise)
 for (const r of out) { const l = legs.legs.find((x) => x.chainId === r.chainId); l.status = r.status; l.lastProbe = r.probe; l.predicted = { ...(l.predicted || {}), [ASSET_ID]: r.predicted }; }
 legs.predictedAddresses = legs.predictedAddresses || {};
-legs.predictedAddresses[ASSET_ID] = { saltTag: SALT_TAG, factory: factoryAddr, token: tokenAddr, bridge: bridgeAddr, lockbox: lockboxAddr, inputs: { owner: OWNER, deployer: DEPLOYER, feeCollector: FEE_COLLECTOR, attesters: ATTESTERS, threshold: THRESHOLD, tokenName: TOKEN_NAME, tokenSymbol: TOKEN_SYMBOL, tokenDecimals: TOKEN_DECIMALS, canonical } };
+legs.predictedAddresses[ASSET_ID] = { saltTag: SALT_TAG, factory: factoryAddr, token: tokenAddr, bridge: bridgeAddr, lockbox: lockboxAddr, inputs: { owner: OWNER, deployer: DEPLOYER, attesters: ATTESTERS, threshold: THRESHOLD, tokenName: TOKEN_NAME, tokenSymbol: TOKEN_SYMBOL, tokenDecimals: TOKEN_DECIMALS, canonical } };
 if (ASSET.status !== 'live') ASSET.status = out.every((r) => r.status === 'live') && out.length ? 'live' : (out.some((r) => r.status === 'live' || r.status === 'partial') ? 'partial' : ASSET.status);
 writeFileSync(legsPath, JSON.stringify(legs, null, 2) + '\n');
 console.log(`\nwrote ${legsPath}`);

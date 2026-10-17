@@ -27,7 +27,7 @@ const bob = new Wallet(K[2]);
 // quote canonical A→B
 const q = await client.quote(A, B, sym, U('3'), { canonical: true });
 check('quote canonical A→B deliverable', q.deliverable, q.reasons.join(','));
-check('quote fee is 0 (no collector) and net == amount', q.fee === 0n && q.net === U('3'));
+check('no bridge fee: net == amount', !('fee' in q) && q.net === U('3'));
 check('quote reports decimals + route', q.decimals === DEC && q.route.dstToken === client.chain(B).tokens[sym] && !!q.route.lockbox);
 check('quote eta is a positive estimate', q.etaSeconds > 0);
 // negatives

@@ -42,7 +42,7 @@ interface ISpinLockbox {
 ///             + strictly ascending unique signers (Nomad/BNB/Wormhole classes)
 ///
 ///         Governance: `owner` (Ownable2Step — intended to be handed to a multisig / OVERSEER) sets
-///         attesters, peers, routes, lockboxes, fee, guardian, and unpauses. `guardian` is a fast
+///         attesters, peers, routes, lockboxes, guardian, and unpauses. `guardian` is a fast
 ///         single-key STOP (pause only). Attester rotation bumps `attesterEpoch`, invalidating all
 ///         outstanding signatures; undelivered messages keep their opId and are re-attested.
 contract SpinBridge is ISpinBridge, Ownable2Step, Pausable, ReentrancyGuard, EIP712 {
@@ -53,12 +53,6 @@ contract SpinBridge is ISpinBridge, Ownable2Step, Pausable, ReentrancyGuard, EIP
 
     /// @notice Upper bound on the attester set (bounds the signature loop).
     uint256 public constant MAX_ATTESTERS = 32;
-    /// @notice Hard cap on the bridge fee — matches the top of the BANKON fibonacci ladder (34 bps).
-    uint16 public constant MAX_FEE_BPS = 34;
-    uint16 private constant _BPS = 10_000;
-
-    /// @notice Where the bridge fee goes (bankon.eth in production). `address(0)` disables fees.
-    address public immutable FEE_COLLECTOR;
 
     /* ─────────── attester set ─────────── */
 
@@ -80,20 +74,19 @@ contract SpinBridge is ISpinBridge, Ownable2Step, Pausable, ReentrancyGuard, EIP
 
     mapping(bytes32 => bool) public delivered;
     uint256 public outboundNonce;
-    uint16 public feeBps;
     address public guardian;
 
     /* ─────────── construction ─────────── */
 
     /// @param owner_        Governance (Ownable2Step). Chain-agnostic so initcode is identical everywhere.
-    /// @param feeCollector_ Immutable fee sink; zero disables the fee path.
     /// @param attesters_    Initial attester set (unique, nonzero, ≤ MAX_ATTESTERS).
     /// @param threshold_    Signatures required per delivery (1 ≤ threshold ≤ n).
-    constructor(address owner_, address feeCollector_, address[] memory attesters_, uint256 threshold_)
+    /// @dev SPINBRIDGE takes no fee. The one BANKON fee, BANKON PHI, is charged in the native coin by the
+    ///      SPINTRADE contract that starts a transfer (SpinRoute), never out of the bridged amount.
+    constructor(address owner_, address[] memory attesters_, uint256 threshold_)
         Ownable(owner_)
         EIP712("SpinBridge", "1")
     {
-        FEE_COLLECTOR = feeCollector_;
         _setAttesters(attesters_, threshold_);
     }
 
@@ -106,7 +99,19 @@ contract SpinBridge is ISpinBridge, Ownable2Step, Pausable, ReentrancyGuard, EIP
         whenNotPaused
         returns (bytes32 opId)
     {
-        return _send(token, msg.sender, amount, dstChainId, recipient, msg.sender);
+        return _send(token, msg.sender, amount, dstChainId, recipient, msg.sender, bytes32(0));
+    }
+
+    /// @inheritdoc ISpinBridge
+    /// @dev As `send`, carrying `payloadHash` in the signed message: the destination's arrival contract
+    ///      (the `recipient`) settles only an order that hashes to it. The bridge never reads it.
+    function sendWithPayload(address token, uint256 amount, uint256 dstChainId, address recipient, bytes32 payloadHash)
+        external
+        nonReentrant
+        whenNotPaused
+        returns (bytes32 opId)
+    {
+        return _send(token, msg.sender, amount, dstChainId, recipient, msg.sender, payloadHash);
     }
 
     /// @inheritdoc ISpinBridge
@@ -118,6 +123,23 @@ contract SpinBridge is ISpinBridge, Ownable2Step, Pausable, ReentrancyGuard, EIP
         external
         nonReentrant
         whenNotPaused
+        returns (bytes32 opId)
+    {
+        return _sendCanonical(xToken, amount, dstChainId, recipient, bytes32(0));
+    }
+
+    /// @inheritdoc ISpinBridge
+    function sendCanonicalWithPayload(address xToken, uint256 amount, uint256 dstChainId, address recipient, bytes32 payloadHash)
+        external
+        nonReentrant
+        whenNotPaused
+        returns (bytes32 opId)
+    {
+        return _sendCanonical(xToken, amount, dstChainId, recipient, payloadHash);
+    }
+
+    function _sendCanonical(address xToken, uint256 amount, uint256 dstChainId, address recipient, bytes32 payloadHash)
+        internal
         returns (bytes32 opId)
     {
         address lockbox = lockboxOf[xToken];
@@ -137,7 +159,7 @@ contract SpinBridge is ISpinBridge, Ownable2Step, Pausable, ReentrancyGuard, EIP
         ISpinLockbox(lockbox).depositTo(address(this), received);
         uint256 minted = IERC20(xToken).balanceOf(address(this)) - xBefore;
 
-        return _send(xToken, address(this), minted, dstChainId, recipient, msg.sender);
+        return _send(xToken, address(this), minted, dstChainId, recipient, msg.sender, payloadHash);
     }
 
     /// @dev `from` is who holds the xERC20 being burned (the user, or this contract on the canonical
@@ -148,7 +170,8 @@ contract SpinBridge is ISpinBridge, Ownable2Step, Pausable, ReentrancyGuard, EIP
         uint256 amount,
         uint256 dstChainId,
         address recipient,
-        address sender
+        address sender,
+        bytes32 payloadHash
     ) internal returns (bytes32 opId) {
         if (amount == 0) revert ZeroAmount();
         if (recipient == address(0)) revert ZeroAddress();
@@ -156,9 +179,6 @@ contract SpinBridge is ISpinBridge, Ownable2Step, Pausable, ReentrancyGuard, EIP
         if (dstBridge == address(0)) revert UnknownPeer();
         address dstToken = routes[token][dstChainId];
         if (dstToken == address(0)) revert UnknownRoute();
-
-        uint256 fee = _fee(amount);
-        uint256 net = amount - fee;
 
         SpinBridgeMessage.Message memory m = SpinBridgeMessage.Message({
             srcChainId: block.chainid,
@@ -169,18 +189,14 @@ contract SpinBridge is ISpinBridge, Ownable2Step, Pausable, ReentrancyGuard, EIP
             dstToken: dstToken,
             sender: sender,
             recipient: recipient,
-            amount: net,
-            nonce: outboundNonce++
+            amount: amount,
+            nonce: outboundNonce++,
+            payloadHash: payloadHash
         });
         opId = m.opId();
 
-        if (fee > 0) {
-            if (from == address(this)) IERC20(token).safeTransfer(FEE_COLLECTOR, fee);
-            else IERC20(token).safeTransferFrom(from, FEE_COLLECTOR, fee);
-            emit FeeCollected(opId, token, fee);
-        }
         // Consumes THIS bridge's burn limit on the token (spends `from`'s allowance when from != this).
-        IXERC20(token).burn(from, net);
+        IXERC20(token).burn(from, amount);
 
         emit Sent(opId, dstChainId, recipient, m);
     }
@@ -256,10 +272,6 @@ contract SpinBridge is ISpinBridge, Ownable2Step, Pausable, ReentrancyGuard, EIP
         return _attesters.length;
     }
 
-    function quoteFee(uint256 amount) external view returns (uint256) {
-        return _fee(amount);
-    }
-
     // solhint-disable-next-line func-name-mixedcase
     function DOMAIN_SEPARATOR() external view returns (bytes32) {
         return _domainSeparatorV4();
@@ -293,14 +305,6 @@ contract SpinBridge is ISpinBridge, Ownable2Step, Pausable, ReentrancyGuard, EIP
         emit LockboxSet(xToken, lockbox);
     }
 
-    /// @notice Set the bridge fee in bps (≤ MAX_FEE_BPS). Requires a fee collector.
-    function setFeeBps(uint16 bps) external onlyOwner {
-        if (bps > MAX_FEE_BPS) revert FeeTooHigh();
-        if (bps > 0 && FEE_COLLECTOR == address(0)) revert NoFeeCollector();
-        feeBps = bps;
-        emit FeeBpsSet(bps);
-    }
-
     /// @notice The fast STOP key. Zero disables the guardian.
     function setGuardian(address guardian_) external onlyOwner {
         guardian = guardian_;
@@ -319,11 +323,6 @@ contract SpinBridge is ISpinBridge, Ownable2Step, Pausable, ReentrancyGuard, EIP
     }
 
     /* ─────────── internal ─────────── */
-
-    function _fee(uint256 amount) internal view returns (uint256) {
-        if (feeBps == 0 || FEE_COLLECTOR == address(0)) return 0;
-        return (amount * feeBps) / _BPS;
-    }
 
     function _setAttesters(address[] memory set, uint256 threshold_) internal {
         uint256 n = set.length;

@@ -19,7 +19,7 @@ that refill linearly over 24 h. Owner-set, issuer-controlled, and independent of
 | **Mint without lock** (Qubit) | fake deposit path minted the wrapped asset | canonical path credits *received* deltas twice (canonical→bridge, lockbox mint→bridge); `SpinXERC20Factory.deployLockbox` is **token-owner-only** and the token accepts a lockbox **once** (fixes two issues found in the ported source); the lockbox is unlimited only because it is 1:1 collateralised by construction |
 | **Approval / call-forwarding drains** (LI.FI, Socket) | router with arbitrary call + users' standing approvals | no forwarding; the bridge holds no standing approvals — `sendCanonical` uses an exact `forceApprove` consumed in the same call (asserted in tests: allowance 0 after) |
 | **Blind signing / UI substitution** (Radiant, Bybit) | signers approved what they could not read | attesters sign a **typed, human-readable EIP-712 struct** with every field the destination enforces; the relayer preflights `deliver` with `eth_call` and refuses to submit anything the contract would reject |
-| **Upgrade / proxy admin** (Multichain, many) | admin key or proxy upgrade path | not upgradeable, no proxy, no `delegatecall`, immutable fee collector |
+| **Upgrade / proxy admin** (Multichain, many) | admin key or proxy upgrade path | not upgradeable, no proxy, no `delegatecall`, no fee path at all |
 | **Reentrancy** | callbacks during mint/burn | `nonReentrant` on all three value paths; effects (`delivered[opId] = true`, nonce++) before interactions |
 | **Fee-on-transfer / non-standard tokens** (SPINTRADE audit F1) | crediting the requested amount, not the received | balance-delta accounting on both hops of `sendCanonical`; `SafeERC20`; the fee-on-transfer test proves the mint on B equals what is actually locked |
 | **Pause / kill switch abuse** (SPINTRADE F3, censorship concern) | | guardian can pause both value paths but **cannot unpause**; owner unpauses; a pause never moves funds |
@@ -51,14 +51,14 @@ that refill linearly over 24 h. Owner-set, issuer-controlled, and independent of
   opIds (the relayer state file lists them with reasons).
 * **xERC20 lockbox is unlimited by design.** Only register a lockbox over the *genuine* canonical asset;
   the factory now enforces token-owner-only, once.
-* **Not audited.** 48 forge tests (incl. 3 × 512-run fuzz properties), 40 relayer self-tests and a
-  30-assertion two-chain e2e are evidence, not an audit. Commission a professional review before any
+* **Not audited.** 52 forge tests (incl. 3 × 512-run fuzz properties), 43 relayer self-tests and a
+  34-assertion two-chain e2e are evidence, not an audit. Commission a professional review before any
   value goes live.
 
 ## What was checked in this pass
 
 Access control (owner/guardian/attester separation), signature verification (domain, epoch, ordering,
 malleability, zero address, count bounds), replay, CEI + reentrancy guards, integer safety (0.8.24;
-fee ≤ 34 bps ⇒ `net ≥ 1` for any `amount ≥ 1`, asserted in fuzz), limit accounting (fuzz), fee
-accounting (fuzz), no arbitrary external calls, no standing approvals, deterministic-address salt
+no fee: the minted amount equals the burned amount, asserted in fuzz), limit accounting (fuzz),
+`payloadHash` bound into the digest (a stripped or altered hash is refused, in the forge tests and the e2e), no arbitrary external calls, no standing approvals, deterministic-address salt
 binding, lockbox set-once, pause semantics, Ownable2Step handoff.

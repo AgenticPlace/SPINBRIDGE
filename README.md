@@ -22,8 +22,8 @@ deliver(Message, sigs) on B: peer ✓ route ✓ replay ✓ quorum ✓ ──▶ 
 * **No upgrade path, no arbitrary calls, no standing approvals, no zero-default trust.** Attester
   rotation bumps an epoch that voids outstanding signatures without orphaning undelivered messages.
 
-Status: **fully proven locally, never deployed.** 48 forge tests (3 fuzz properties × 512 runs), 40 relayer
-self-tests, 30-assertion two-chain end-to-end — see `contracts/tests/RESULTS.md`. Not audited.
+Status: **fully proven locally, never deployed.** 52 forge tests (3 fuzz properties × 512 runs), 43 relayer
+self-tests, 34-assertion two-chain end-to-end (both asset families) — see `contracts/tests/RESULTS.md`. Not audited.
 
 ## Layout
 
@@ -61,7 +61,8 @@ node ../deploy/deploy-multichain.mjs --offline                  # predicted rail
 | xERC20 token layer | per-bridge daily limits bound the loss from any bridge failure and keep the issuer sovereign; SCIEN·TIFIC is fixed-supply so a lockbox is required anyway |
 | epoch in the digest, not the opId | rotation kills stale signatures but never strands a message |
 | `london` for the whole rail | one initcode hash ⇒ one address, and Zilliqa EVM needs it |
-| fee in the bridged token, ≤ 34 bps, immutable collector | matches the BANKON fibonacci ladder cap; a caller can never set the fee |
+| no bridge fee; the amount arrives whole | BANKON's one fee is PHI, paid in native coin and charged by SPINTRADE's route (`~/SPINTRADE/core/docs/PHI.md`). The bridge has no fee code, so nobody can set a fee on it |
+| `payloadHash` in the signed message | binds an arrival order (SPINTRADE `SpinArrival` swap) to the transfer. The bridge only carries the hash and still never calls targets |
 | guardian pause-only | fast stop without a fast restart key |
 | token `decimals` set at deploy (12 for xwAR) | the lockbox mints base units 1:1, so the xERC20 must mirror its canonical's decimals or every wallet misdisplays by 10^6 |
 | SPINTRADE/wARbridge stay outside | see `docs/INTEGRATION.md`: SPINBRIDGE is transport; CEX/AR/custody live elsewhere and call the SDK |

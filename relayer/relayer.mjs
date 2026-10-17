@@ -38,10 +38,10 @@ const ROLE = opt('--role', 'both');
 const CFG_PATH = resolve(process.env.CONFIG || opt('--config', resolve(HERE, 'config.json')));
 
 const BRIDGE_ABI = [
-  'event Sent(bytes32 indexed opId, uint256 indexed dstChainId, address indexed recipient, (uint256 srcChainId,address srcBridge,uint256 dstChainId,address dstBridge,address srcToken,address dstToken,address sender,address recipient,uint256 amount,uint256 nonce) message)',
+  'event Sent(bytes32 indexed opId, uint256 indexed dstChainId, address indexed recipient, (uint256 srcChainId,address srcBridge,uint256 dstChainId,address dstBridge,address srcToken,address dstToken,address sender,address recipient,uint256 amount,uint256 nonce,bytes32 payloadHash) message)',
   'event Delivered(bytes32 indexed opId, uint256 indexed srcChainId, address indexed recipient, address dstToken, uint256 amount)',
-  'function deliver((uint256 srcChainId,address srcBridge,uint256 dstChainId,address dstBridge,address srcToken,address dstToken,address sender,address recipient,uint256 amount,uint256 nonce) m, bytes[] sigs)',
-  'function hashMessage((uint256 srcChainId,address srcBridge,uint256 dstChainId,address dstBridge,address srcToken,address dstToken,address sender,address recipient,uint256 amount,uint256 nonce) m, uint64 epoch) view returns (bytes32)',
+  'function deliver((uint256 srcChainId,address srcBridge,uint256 dstChainId,address dstBridge,address srcToken,address dstToken,address sender,address recipient,uint256 amount,uint256 nonce,bytes32 payloadHash) m, bytes[] sigs)',
+  'function hashMessage((uint256 srcChainId,address srcBridge,uint256 dstChainId,address dstBridge,address srcToken,address dstToken,address sender,address recipient,uint256 amount,uint256 nonce,bytes32 payloadHash) m, uint64 epoch) view returns (bytes32)',
   'function delivered(bytes32) view returns (bool)',
   'function paused() view returns (bool)',
   'function peers(uint256) view returns (address)',
@@ -119,7 +119,7 @@ async function attestPass(cfg, st, chains, attesters) {
       const raw = ev.args.message;
       const m = normalizeMessage({
         srcChainId: raw[0], srcBridge: raw[1], dstChainId: raw[2], dstBridge: raw[3], srcToken: raw[4],
-        dstToken: raw[5], sender: raw[6], recipient: raw[7], amount: raw[8], nonce: raw[9],
+        dstToken: raw[5], sender: raw[6], recipient: raw[7], amount: raw[8], nonce: raw[9], payloadHash: raw[10],
       });
       const opId = opIdOf(m.srcChainId, m.srcBridge, m.nonce);
       if (opId !== ev.args.opId) { log(`!! opId mismatch for event ${ev.transactionHash} — skipping`); continue; }

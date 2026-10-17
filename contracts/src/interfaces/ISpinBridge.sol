@@ -20,12 +20,10 @@ interface ISpinBridge {
         address dstToken,
         uint256 amount
     );
-    event FeeCollected(bytes32 indexed opId, address indexed token, uint256 fee);
     event AttestersSet(uint64 indexed epoch, address[] attesters, uint256 threshold);
     event PeerSet(uint256 indexed chainId, address peer);
     event RouteSet(address indexed localToken, uint256 indexed remoteChainId, address remoteToken);
     event LockboxSet(address indexed xToken, address lockbox);
-    event FeeBpsSet(uint16 feeBps);
     event GuardianSet(address guardian);
 
     /* ─────────── errors ─────────── */
@@ -45,8 +43,6 @@ interface ISpinBridge {
     error InvalidThreshold();
     error TooManyAttesters();
     error DuplicateAttester();
-    error FeeTooHigh();
-    error NoFeeCollector();
     error NotGuardian();
     error SelfPeer();
     error LockboxMismatch();
@@ -58,6 +54,14 @@ interface ISpinBridge {
         external
         returns (bytes32 opId);
     function sendCanonical(address xToken, uint256 amount, uint256 dstChainId, address recipient)
+        external
+        returns (bytes32 opId);
+    /// @notice As `send`, with `payloadHash` carried in the signed message (0 = none). The recipient — an
+    ///         arrival contract — settles only an order that hashes to it; the bridge never reads it.
+    function sendWithPayload(address token, uint256 amount, uint256 dstChainId, address recipient, bytes32 payloadHash)
+        external
+        returns (bytes32 opId);
+    function sendCanonicalWithPayload(address xToken, uint256 amount, uint256 dstChainId, address recipient, bytes32 payloadHash)
         external
         returns (bytes32 opId);
     function deliver(SpinBridgeMessage.Message calldata m, bytes[] calldata sigs) external;
@@ -79,8 +83,6 @@ interface ISpinBridge {
     function lockboxOf(address xToken) external view returns (address);
     function delivered(bytes32 opId) external view returns (bool);
     function outboundNonce() external view returns (uint256);
-    function feeBps() external view returns (uint16);
     function guardian() external view returns (address);
-    function quoteFee(uint256 amount) external view returns (uint256);
     function DOMAIN_SEPARATOR() external view returns (bytes32);
 }

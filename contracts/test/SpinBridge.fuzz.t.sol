@@ -11,7 +11,7 @@ import {SpinXERC20Factory} from "../src/token/SpinXERC20Factory.sol";
 import {Attesters} from "./utils/Attesters.sol";
 
 /// @dev Property tests over the two things that must never be wrong: quorum verification and the
-///      amount/limit/fee arithmetic.
+///      amount/limit arithmetic.
 contract SpinBridgeFuzzTest is Test {
     using SpinBridgeMessage for SpinBridgeMessage.Message;
 
@@ -23,7 +23,6 @@ contract SpinBridgeFuzzTest is Test {
     SpinXERC20 tokenA;
     SpinXERC20 tokenB;
     Attesters att;
-    address collector = address(0xFEE);
     address alice = address(0xA11CE);
     address bob = address(0xB0B);
     address seed = address(0x5EED);
@@ -53,10 +52,10 @@ contract SpinBridgeFuzzTest is Test {
             set[i] = att.addrOf(i);
         }
         vm.chainId(A);
-        bridgeA = new SpinBridge(address(this), collector, set, t);
+        bridgeA = new SpinBridge(address(this), set, t);
         tokenA.setLimits(address(bridgeA), limitA, limitA);
         vm.chainId(B);
-        bridgeB = new SpinBridge(address(this), collector, set, t);
+        bridgeB = new SpinBridge(address(this), set, t);
         tokenB.setLimits(address(bridgeB), limitB, limitB);
         bridgeB.setPeer(A, address(bridgeA));
         bridgeB.setRoute(address(tokenB), A, address(tokenA));
@@ -89,7 +88,8 @@ contract SpinBridgeFuzzTest is Test {
             sender: alice,
             recipient: bob,
             amount: 1e18,
-            nonce: 0
+            nonce: 0,
+            payloadHash: bytes32(0)
         });
 
         // build the subset
@@ -116,30 +116,22 @@ contract SpinBridgeFuzzTest is Test {
         }
     }
 
-    /// @notice Fee/limit arithmetic: burn consumes exactly `amount - fee` of the burn limit, the
-    ///         collector receives exactly `fee`, the message carries `amount - fee`, and the mint on
-    ///         B succeeds iff `amount - fee` ≤ B's mint limit.
-    function testFuzz_amountsFeesLimits(uint96 amountRaw, uint16 feeRaw, uint96 limitBRaw) public {
+    /// @notice Amount/limit arithmetic (no fee): burn consumes exactly `amount` of the burn limit, the
+    ///         message carries `amount`, and the mint on B succeeds iff `amount` ≤ B's mint limit.
+    function testFuzz_amountsLimits(uint96 amountRaw, uint96 limitBRaw) public {
         uint256 amount = bound(amountRaw, 1, 1e27);
-        uint16 fee = uint16(bound(feeRaw, 0, 34));
         uint256 limitB = bound(limitBRaw, 1, 1e27);
         (SpinBridge bridgeA, SpinBridge bridgeB) = _pair(3, 2, 1e27, limitB);
 
         vm.chainId(A);
-        bridgeA.setFeeBps(fee);
         vm.prank(seed);
         tokenA.mint(alice, amount);
         vm.startPrank(alice);
         tokenA.approve(address(bridgeA), amount);
-        uint256 expectedFee = (amount * fee) / 10_000;
-        uint256 net = amount - expectedFee;
-        // fee ≤ 34 bps ⇒ fee < amount for every amount ≥ 1, so net ≥ 1 always (no ZeroAmount path).
-        assertGt(net, 0);
         bridgeA.send(address(tokenA), amount, B, bob);
         vm.stopPrank();
-        assertEq(tokenA.balanceOf(collector), expectedFee);
         assertEq(tokenA.balanceOf(alice), 0);
-        assertEq(tokenA.burningCurrentLimitOf(address(bridgeA)), 1e27 - net);
+        assertEq(tokenA.burningCurrentLimitOf(address(bridgeA)), 1e27 - amount);
 
         SpinBridgeMessage.Message memory m = SpinBridgeMessage.Message({
             srcChainId: A,
@@ -150,15 +142,16 @@ contract SpinBridgeFuzzTest is Test {
             dstToken: address(tokenB),
             sender: alice,
             recipient: bob,
-            amount: net,
-            nonce: 0
+            amount: amount,
+            nonce: 0,
+            payloadHash: bytes32(0)
         });
         vm.chainId(B);
         bytes[] memory sigs = att.sign(bridgeB, m, bridgeB.attesterEpoch(), att.idx2(0, 2));
-        if (net <= limitB) {
+        if (amount <= limitB) {
             bridgeB.deliver(m, sigs);
-            assertEq(tokenB.balanceOf(bob), net);
-            assertEq(tokenB.mintingCurrentLimitOf(address(bridgeB)), limitB - net);
+            assertEq(tokenB.balanceOf(bob), amount);
+            assertEq(tokenB.mintingCurrentLimitOf(address(bridgeB)), limitB - amount);
         } else {
             vm.expectRevert(IXERC20.IXERC20_NotHighEnoughLimits.selector);
             bridgeB.deliver(m, sigs);

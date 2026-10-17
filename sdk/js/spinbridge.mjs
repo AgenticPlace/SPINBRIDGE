@@ -6,6 +6,9 @@ import ethers, { JsonRpcProvider, Contract, Interface, getAddress, ZeroAddress }
 import { BRIDGE_ABI, XERC20_ABI, LOCKBOX_ABI } from './abi.mjs';
 import { quoteMath, etaSeconds, statusOf, REASONS } from './quote-logic.mjs';
 
+const { hexlify, dataLength } = ethers;
+const ZERO_HASH = ethers.ZeroHash;
+
 export { REASONS };
 const bridgeIface = new Interface(BRIDGE_ABI);
 const erc20Iface = new Interface(XERC20_ABI);
@@ -50,13 +53,13 @@ export class SpinBridgeClient {
     return getAddress(t);
   }
 
-  /** quote — everything the destination will check, read from BOTH chains, plus fee/limits/eta. */
+  /** quote — everything the destination will check, read from BOTH chains, plus limits/eta. No bridge fee: net = amount. */
   async quote(srcChainId, dstChainId, token, amount, { canonical = false } = {}) {
     const src = this.chain(srcChainId), dst = this.chain(dstChainId);
     const srcToken = this.resolveToken(srcChainId, token);
     const amt = BigInt(amount);
-    const [feeBps, fee, srcPeer, srcRoute, srcPaused, lockbox] = await Promise.all([
-      src.bridge.feeBps(), src.bridge.quoteFee(amt), src.bridge.peers(dstChainId), src.bridge.routes(srcToken, dstChainId), src.bridge.paused(), src.bridge.lockboxOf(srcToken),
+    const [srcPeer, srcRoute, srcPaused, lockbox] = await Promise.all([
+      src.bridge.peers(dstChainId), src.bridge.routes(srcToken, dstChainId), src.bridge.paused(), src.bridge.lockboxOf(srcToken),
     ]);
     const srcTok = new Contract(srcToken, XERC20_ABI, src.provider);
     const [srcBurnLimit, decimals] = await Promise.all([srcTok.burningCurrentLimitOf(src.bridge.target).catch(() => undefined), srcTok.decimals().catch(() => 18)]);
@@ -69,7 +72,7 @@ export class SpinBridgeClient {
       dstMintLimit = await new Contract(dstToken, XERC20_ABI, dst.provider).mintingCurrentLimitOf(dst.bridge.target).catch(() => undefined);
     }
     const q = quoteMath({
-      amount: amt, feeBps, fee, srcPeer, dstPeer, srcBridge: src.bridge.target, dstBridge: dst.bridge.target,
+      amount: amt, srcPeer, dstPeer, srcBridge: src.bridge.target, dstBridge: dst.bridge.target,
       srcRoute, dstRoute, srcToken, srcPaused, dstPaused, srcBurnLimit, dstMintLimit, canonical, lockbox,
     });
     return {
@@ -82,7 +85,9 @@ export class SpinBridgeClient {
   }
 
   /** buildSend — unsigned {approveTx|null, sendTx, spender}. `sender` is who will sign. */
-  async buildSend(srcChainId, dstChainId, token, amount, recipient, sender, { canonical = false } = {}) {
+  /** `payloadHash` (bytes32, optional) binds an arrival order — e.g. SPINTRADE's SpinArrival swap — into the signed
+   *  message; the bridge only carries it. Omit it (or pass zero) for a plain transfer. */
+  async buildSend(srcChainId, dstChainId, token, amount, recipient, sender, { canonical = false, payloadHash = ZERO_HASH } = {}) {
     const src = this.chain(srcChainId);
     const xToken = this.resolveToken(srcChainId, token);
     const amt = BigInt(amount);
@@ -94,17 +99,19 @@ export class SpinBridgeClient {
     }
     const allowance = await new Contract(spendToken, XERC20_ABI, src.provider).allowance(sender, src.bridge.target);
     const approveTx = allowance < amt ? { to: spendToken, data: erc20Iface.encodeFunctionData('approve', [src.bridge.target, amt]), value: '0x0', chainId: src.chainId } : null;
-    const data = canonical
-      ? bridgeIface.encodeFunctionData('sendCanonical', [xToken, amt, BigInt(dstChainId), getAddress(recipient)])
-      : bridgeIface.encodeFunctionData('send', [xToken, amt, BigInt(dstChainId), getAddress(recipient)]);
+    const args = [xToken, amt, BigInt(dstChainId), getAddress(recipient)];
+    const withPayload = hexlify(payloadHash) !== ZERO_HASH;
+    if (withPayload && dataLength(payloadHash) !== 32) throw new Error('payloadHash must be 32 bytes');
+    const fn = (canonical ? 'sendCanonical' : 'send') + (withPayload ? 'WithPayload' : '');
+    const data = bridgeIface.encodeFunctionData(fn, withPayload ? [...args, payloadHash] : args);
     return { approveTx, sendTx: { to: src.bridge.target, data, value: '0x0', chainId: src.chainId }, spender: src.bridge.target, spendToken };
   }
 
   /** send — approve-if-needed + send with YOUR signer; returns {opId, txHash, message}. */
-  async send(signer, srcChainId, dstChainId, token, amount, recipient, { canonical = false } = {}) {
+  async send(signer, srcChainId, dstChainId, token, amount, recipient, { canonical = false, payloadHash = ZERO_HASH } = {}) {
     const src = this.chain(srcChainId);
     const s = signer.provider ? signer : signer.connect(src.provider);
-    const plan = await this.buildSend(srcChainId, dstChainId, token, amount, recipient, await s.getAddress(), { canonical });
+    const plan = await this.buildSend(srcChainId, dstChainId, token, amount, recipient, await s.getAddress(), { canonical, payloadHash });
     if (plan.approveTx) await (await s.sendTransaction(plan.approveTx)).wait();
     const rc = await (await s.sendTransaction(plan.sendTx)).wait();
     const sent = rc.logs.map((l) => { try { return bridgeIface.parseLog(l); } catch { return null; } }).find((l) => l && l.name === 'Sent');
@@ -113,7 +120,7 @@ export class SpinBridgeClient {
   }
 
   _msg(raw) {
-    return { srcChainId: raw[0], srcBridge: raw[1], dstChainId: raw[2], dstBridge: raw[3], srcToken: raw[4], dstToken: raw[5], sender: raw[6], recipient: raw[7], amount: raw[8], nonce: raw[9] };
+    return { srcChainId: raw[0], srcBridge: raw[1], dstChainId: raw[2], dstBridge: raw[3], srcToken: raw[4], dstToken: raw[5], sender: raw[6], recipient: raw[7], amount: raw[8], nonce: raw[9], payloadHash: raw[10] };
   }
 
   /** status — Sent seen on src? attestations pooled? delivered on dst? deliverable now? */

@@ -61,7 +61,6 @@ Env inputs (identical on every chain for identical addresses):
 |---|---|---|
 | `SALT_TAG` | salt namespace | `spinbridge.v1` |
 | `OWNER` | bridge + token owner (Ownable2Step) | broadcaster |
-| `FEE_COLLECTOR` | immutable fee sink (bankon.eth in prod), 0 = no fee | 0 |
 | `ATTESTERS` | comma list | required |
 | `THRESHOLD` | M of N | required |
 | `PEER_CHAIN_IDS` | comma list of remote chain ids to wire | none |
@@ -86,7 +85,7 @@ addresses), writing statuses back. Last probe: all 9 legs reachable, deployer pr
 ## Going live (checklist — none of this has been done)
 
 1. Decide the canonical chain for SCIEN·TIFIC (default Ethereum) and the attester operators (≥ 5,
-   threshold ≥ 3), owner multisig, guardian key, fee collector (bankon.eth), per-chain daily limits.
+   threshold ≥ 3), owner multisig, guardian key, per-chain daily limits. (No fee collector: the bridge has no fee.)
 2. Run the script on the canonical chain with `CANONICAL=0x99999923fAb5D50Df0F3b2F89a49d18EC82Bea79`,
    then on each remote chain with `CANONICAL=none`, all with the same `PEER_CHAIN_IDS` set (every other
    leg) — or wire peers/routes afterwards as the owner.

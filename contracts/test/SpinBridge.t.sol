@@ -34,7 +34,6 @@ contract SpinBridgeTest is Test {
     Attesters att;
 
     address owner = address(this);
-    address collector = address(0xFEE);
     address guardian = address(0x6A5D);
     address alice = address(0xA11CE);
     address bob = address(0xB0B);
@@ -49,7 +48,7 @@ contract SpinBridgeTest is Test {
         // chain A
         vm.chainId(A);
         tokenA = SpinXERC20(factory.deployXERC20("xSCI", "xSCI", 18, bytes32("t"), owner, none, noneU, noneU));
-        bridgeA = new SpinBridge(owner, collector, att.all(), T);
+        bridgeA = new SpinBridge(owner, att.all(), T);
         tokenA.setLimits(address(bridgeA), LIMIT, LIMIT);
         tokenA.setLimits(seed, type(uint256).max / 2, 0);
         bridgeA.setGuardian(guardian);
@@ -57,7 +56,7 @@ contract SpinBridgeTest is Test {
         // chain B
         vm.chainId(B);
         tokenB = SpinXERC20(factory.deployXERC20("xSCI", "xSCI", 18, bytes32("u"), owner, none, noneU, noneU));
-        bridgeB = new SpinBridge(owner, collector, att.all(), T);
+        bridgeB = new SpinBridge(owner, att.all(), T);
         tokenB.setLimits(address(bridgeB), LIMIT, LIMIT);
         bridgeB.setGuardian(guardian);
         bridgeB.setPeer(A, address(bridgeA));
@@ -91,7 +90,8 @@ contract SpinBridgeTest is Test {
             sender: sender,
             recipient: recipient,
             amount: net,
-            nonce: nonce
+            nonce: nonce,
+            payloadHash: bytes32(0)
         });
     }
 
@@ -100,7 +100,7 @@ contract SpinBridgeTest is Test {
         uint256 nonce = bridgeA.outboundNonce();
         vm.prank(alice);
         opId = bridgeA.send(address(tokenA), amount, B, bob);
-        m = _msgAB(alice, bob, amount - bridgeA.quoteFee(amount), nonce);
+        m = _msgAB(alice, bob, amount, nonce);
         assertEq(opId, m.opId());
     }
 
@@ -151,7 +151,8 @@ contract SpinBridgeTest is Test {
             sender: bob,
             recipient: alice,
             amount: 40e18,
-            nonce: nonce
+            nonce: nonce,
+            payloadHash: bytes32(0)
         });
         assertEq(opId, back.opId());
 
@@ -394,32 +395,43 @@ contract SpinBridgeTest is Test {
         assertTrue(bridgeB.delivered(opId));
     }
 
-    /* ─────────── 17-19 fee / allowance / zero inputs ─────────── */
+    /* ─────────── 17-19 no fee, payload, allowance / zero inputs ─────────── */
 
-    function test_feeAccounting() public {
+    /// SPINBRIDGE takes no fee: the whole amount is burned, carried and minted. (BANKON PHI is charged in the
+    /// native coin by the SPINTRADE route that starts a transfer, never out of the bridged amount.)
+    function test_noFee_amountArrivesWhole() public {
         vm.chainId(A);
-        bridgeA.setFeeBps(34);
-        assertEq(bridgeA.quoteFee(10_000e18), 34e18);
         uint256 nonce = bridgeA.outboundNonce();
         vm.prank(alice);
         bytes32 opId = bridgeA.send(address(tokenA), 100e18, B, bob);
-        assertEq(tokenA.balanceOf(collector), 0.34e18);
         assertEq(tokenA.balanceOf(alice), 400e18);
-        SpinBridgeMessage.Message memory m = _msgAB(alice, bob, 100e18 - 0.34e18, nonce);
+        SpinBridgeMessage.Message memory m = _msgAB(alice, bob, 100e18, nonce);
         assertEq(opId, m.opId());
         vm.chainId(B);
         bridgeB.deliver(m, _sigsB(m, att.idx3(0, 1, 2)));
-        assertEq(tokenB.balanceOf(bob), 100e18 - 0.34e18);
+        assertEq(tokenB.balanceOf(bob), 100e18);
+    }
 
-        // caps
+    /// A payload hash rides in the signed message to the recipient (an arrival contract); signatures over one
+    /// payload do not deliver another, and the bridge itself does nothing with it.
+    function test_sendWithPayload_hashIsSignedAndCarried() public {
+        bytes32 order = keccak256("swap 100 xSCI for at least 99 USDC, to bob, before t");
         vm.chainId(A);
-        vm.expectRevert(ISpinBridge.FeeTooHigh.selector);
-        bridgeA.setFeeBps(35);
-        SpinBridge noCollector = new SpinBridge(owner, address(0), att.all(), T);
-        vm.expectRevert(ISpinBridge.NoFeeCollector.selector);
-        noCollector.setFeeBps(1);
-        noCollector.setFeeBps(0);
-        assertEq(noCollector.quoteFee(1e18), 0);
+        uint256 nonce = bridgeA.outboundNonce();
+        vm.prank(alice);
+        bytes32 opId = bridgeA.sendWithPayload(address(tokenA), 100e18, B, bob, order);
+        SpinBridgeMessage.Message memory m = _msgAB(alice, bob, 100e18, nonce);
+        m.payloadHash = order;
+        assertEq(opId, m.opId(), "the opId does not depend on the payload");
+
+        vm.chainId(B);
+        bytes[] memory sigs = _sigsB(m, att.idx3(0, 1, 2));
+        SpinBridgeMessage.Message memory swapped = _msgAB(alice, bob, 100e18, nonce); // a copy, not an alias
+        swapped.payloadHash = keccak256("another order");
+        vm.expectRevert(); // recovered signers are not the attesters
+        bridgeB.deliver(swapped, sigs);
+        bridgeB.deliver(m, sigs);
+        assertEq(tokenB.balanceOf(bob), 100e18);
     }
 
     function test_send_requiresAllowance() public {
@@ -468,8 +480,6 @@ contract SpinBridgeTest is Test {
         bridgeB.setRoute(address(tokenB), A, address(1));
         vm.expectRevert(abi.encodeWithSelector(Ownable.OwnableUnauthorizedAccount.selector, alice));
         bridgeB.setLockbox(address(tokenB), address(0));
-        vm.expectRevert(abi.encodeWithSelector(Ownable.OwnableUnauthorizedAccount.selector, alice));
-        bridgeB.setFeeBps(1);
         vm.expectRevert(abi.encodeWithSelector(Ownable.OwnableUnauthorizedAccount.selector, alice));
         bridgeB.setGuardian(alice);
         vm.stopPrank();
@@ -590,7 +600,8 @@ contract SpinBridgeTest is Test {
             sender: 0x3333333333333333333333333333333333333333,
             recipient: 0x4444444444444444444444444444444444444444,
             amount: 1e18,
-            nonce: 7
+            nonce: 7,
+            payloadHash: bytes32(0)
         });
         // (a) formula == OZ on the live bridge (domain of bridgeB on chain B)
         vm.chainId(B);
@@ -601,10 +612,18 @@ contract SpinBridgeTest is Test {
         console2.logBytes32(vec);
         assertEq(
             SpinBridgeMessage.MESSAGE_TYPEHASH,
-            0x7aeb9bd5f035a5848260128c6231c5dc248ef92f24b79724e1907ba9bf51411b,
+            0x1d5ba03daf8c8d9306f9294e98bc318852719dff128c7f889c157f979554f2f1,
             "typehash"
         );
-        assertEq(vec, 0x61201ae5ee8e984b107085ac962d2c58a8c4696b396ff0dffabc1c6a0b157dd7, "digest vector");
+        assertEq(vec, 0x6e54fe52663e882bb9940e886e50f81452d12ea0bff3e09521fc46ccc2f427df, "digest vector");
+        // (c) with a payload (a swap-on-arrival order): relayer/selftest.mjs pins the same value
+        m.payloadHash = 0xabababababababababababababababababababababababababababababababab;
+        assertEq(
+            _digest(m, 1, 31338, 0x1111111111111111111111111111111111111111),
+            0x281354ed7e1c3c361c2ca18b2db5e6e39fdefbce6301f2a3558eb9fe95e0e14b,
+            "digest vector with a payload"
+        );
+        m.payloadHash = bytes32(0);
         assertEq(
             m.opId(),
             keccak256(abi.encode(uint256(31337), 0x1111111111111111111111111111111111111111, uint256(7)))

@@ -9,7 +9,8 @@ key sets. This page says who does what, who never does what, and how they call e
   attester signatures, permissionless `deliver` mints on the destination inside per-bridge daily limits.
 * **wARbridge** (`~/PYTHAI/wARbridge`) — the AR↔wAR **custody bridge**: native AR arrives at watchmen custody
   on Arweave, a k-of-n watchmen quorum `mintWrapped`s wAR (12 dec) on Ethereum; `burnWrapped` releases AR.
-* **SPINTRADE** (`~/PYTHAI/spintrade`) — the CEX/DEX **middleware**: prices, sizes and routes; its
+* **SPINTRADE** (`~/SPINTRADE/core`) — the **DEX** (SpinTradeRouter02, Uniswap V2 API) and the CEX/DEX
+  **middleware**: prices, sizes and routes; it charges BANKON PHI, the only BANKON fee; its
   `middleware/arliq` sources AR on Kraken and points it at wARbridge custody; it never mints, attests, relays or
   signs a chain transaction.
 
@@ -28,7 +29,7 @@ SPINTRADE arliq.orchestrator ──► Kraken   Ticker/Depth/AssetPairs (public)
                               ──► wARbridge  eth_call wAR.balanceOf(LiquidityController), remainingToday()   [read]
                               ──► UNSIGNED  {LiquidityController.sweep()} / {WARbridge.burnWrapped(...)}     [handed to a signer]
 SPINTRADE arliq.bridged_route ──► spinbridge (Python SDK, this repo sdk/python) quote()/build_send()          [read + unsigned]
-                                   └──► SpinBridge views on both chains (feeBps, quoteFee, peers, routes, paused, lockboxOf, limits, epoch, threshold)
+                                   └──► SpinBridge views on both chains (peers, routes, paused, lockboxOf, limits, epoch, threshold)
 SPINBRIDGE relayer            ──► SpinBridge.deliver(Message, sigs)                                            [the only writer here]
 wARbridge watchmen            ──► WARbridge.mintWrapped                                                        [the only wAR minter]
 ```
@@ -61,13 +62,44 @@ Reverse:   xwAR.send on Base → deliver on Ethereum → lockbox.withdraw → wA
 
 ## Status (2026-08-19)
 
-* SPINBRIDGE: proven on two anvils (30 e2e + SDK JS 12 + SDK Python live), CI green, **no public-network tx**.
+* SPINBRIDGE: proven on two anvils (34 e2e incl. a payload leg + SDK JS 12 + SDK Python live), **no
+  public-network tx**. Updated 2026-10-17: no bridge fee, `payloadHash` in the message.
   The xwAR family exists as config + a 12-dec anvil demo (`ASSET=xwar bash scripts/e2e-anvil.sh`).
 * wARbridge: designed and audited, **not deployed** — no wAR, no pool, no controller address yet.
 * SPINTRADE arliq: dry-run + validate-only; `python3 -m spintrade.middleware.arliq --once` HALTs `no-price`
   until a wAR pool exists — honest, because there is nothing to arbitrage yet.
 * Base ARIO (`0x1387…EfFb6`) is a deprecated single-EOA wrapper; SPINTRADE only reports it. Kraken has no ARIO
   pair. Neither system trades ARIO.
+
+## SPINTRADE DEX + SPINBRIDGE: how a cross-chain swap uses the bridge (R1, 2026-10-17)
+
+The plan is "swap like Uniswap, across chains". SPINTRADE is the DEX and SPINBRIDGE is one of its rails. The
+boundary moved in two places, both before any deploy:
+
+| change | where | why |
+|---|---|---|
+| **The bridge fee is gone** (`feeBps`, `FEE_COLLECTOR`, `quoteFee`, `setFeeBps` removed) | `SpinBridge.sol`, both SDKs, the deploy script | BANKON has one fee, **PHI**: native coin, about 16.18% of the transaction's own gas cost, 100% to bankon.eth, charged by SPINTRADE (`~/SPINTRADE/core/docs/PHI.md`). Tokens arrive whole |
+| **`bytes32 payloadHash` is in the signed `Message`** (`sendWithPayload`, `sendCanonicalWithPayload`) | `SpinBridgeMessage.sol`, relayer, both SDKs | swap-on-arrival: SPINTRADE's `SpinArrival` is the recipient and checks `keccak256(order) == payloadHash`. The attesters sign the hash, so nobody can swap the order in transit |
+
+```
+user ─► SPINTRADE SpinRoute.swapAndBridge{value: PHI}      (source chain)
+          ├ optional swap on SpinTradeRouter02 (LPs keep 0.30%)
+          ├ PHI → phiOwed → sweepPhi() → bankon.eth
+          └ SpinBridgeRail ─► SpinBridge.sendWithPayload(xToken, amt, dst, SpinArrival, keccak256(order))
+SPINBRIDGE attesters sign Message{…, payloadHash} ─► relayer/anyone: deliver ─► xToken minted to SpinArrival
+SPINTRADE SpinArrival.complete(m, sigs, order)                (destination chain)
+          ├ delivers if not yet delivered; checks recipient == this and keccak256(order) == m.payloadHash
+          └ swaps through Router02 (PHI-exempt: PHI was paid at the source), or falls back to the bridged token
+```
+
+What did **not** move:
+- The bridge still mints to `recipient`, and only that. It never calls a target, reads the payload or knows
+  about pools, prices or PHI.
+- `payloadHash = 0` is a plain transfer, exactly as before.
+- The trust root is unchanged: attesters, epoch and per-bridge daily limits.
+
+SPINTRADE owns `SpinRoute`, `SpinArrival`, the rails and PHI. SPINBRIDGE owns transport. The SDKs expose
+`buildSend(…, { payloadHash })` (JS) and `build_send(…, payload_hash=…)` (Python).
 
 ## Non-goals
 
@@ -82,4 +114,5 @@ THRUSTgate v3 (`~/THRUSTCHAIN/thrustbridge`) uses SPINBRIDGE through two seams a
 - **`SpinXERC20` registers a second bridge.** A LayerZero v2 OApp lane goes through the normal xERC20 `setLimits`,
   so the attester lane and the LZ lane are capped independently.
 
-SPINBRIDGE stays MIT and stays the attester rail. It still never learns about pools or fees.
+SPINBRIDGE stays MIT and stays the attester rail. It still never learns about pools or fees. Since R1 it has
+no fee at all; PHI is SPINTRADE's.

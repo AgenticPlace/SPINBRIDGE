@@ -21,6 +21,7 @@ const message = {
   dstBridge: '0x1111111111111111111111111111111111111111', srcToken: '0x2222222222222222222222222222222222222222',
   dstToken: '0x2222222222222222222222222222222222222222', sender: '0x3333333333333333333333333333333333333333',
   recipient: '0x4444444444444444444444444444444444444444', amount: 10n ** 18n, nonce: 7n,
+  payloadHash: '0x' + 'ab'.repeat(32), // a swap-on-arrival order's hash (0 for a plain transfer)
 };
 const opId = ethers.keccak256(ethers.AbiCoder.defaultAbiCoder().encode(['uint256', 'address', 'uint256'], [message.srcChainId, message.srcBridge, message.nonce]));
 const enc = bridgeIface.encodeEventLog('Sent', [opId, message.dstChainId, message.recipient, message]);

@@ -23,7 +23,7 @@ def test_quote_and_status_against_anvils():
     c = SpinBridgeClient(chains, attestation_pool=os.path.join(ROOT, "scripts", ".e2e", "state.json"))
     q = c.quote(a, b, sym, 3 * 10**dec, canonical=True)
     assert q.deliverable, q.reasons
-    assert q.fee == 0 and q.decimals == dec and q.route.lockbox
+    assert q.net == 3 * 10**dec and q.decimals == dec and q.route.lockbox
     bad = c.quote(a, b, "0x000000000000000000000000000000000000dEaD", 10**dec)
     assert "unknown-route" in bad.reasons
     plan = c.build_send(a, b, sym, 10**dec, "0x70997970C51812dc3A010C7d01b50e0d17dc79C8", "0x70997970C51812dc3A010C7d01b50e0d17dc79C8", canonical=True)
