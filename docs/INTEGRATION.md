@@ -74,3 +74,12 @@ Reverse:   xwAR.send on Base → deliver on Ethereum → lockbox.withdraw → wA
 SPINBRIDGE will not grow CEX awareness, native-AR handling, or arbitrary message passing to serve this flow;
 SPINTRADE will not grow attesters, minting or a relayer. If a future step needs "SPINBRIDGE knows about
 Kraken", that is a design error — put it in SPINTRADE and call the SDK.
+
+## THRUSTgate v3 (2026-10-16)
+THRUSTgate v3 (`~/THRUSTCHAIN/thrustbridge`) uses SPINBRIDGE through two seams and changes neither contract:
+- **The attester set signs as the THRUST DVN.** The same keys and the same M-of-N rule. A clean-room MIT DVN worker
+  sits on the LayerZero v2 side.
+- **`SpinXERC20` registers a second bridge.** A LayerZero v2 OApp lane goes through the normal xERC20 `setLimits`,
+  so the attester lane and the LZ lane are capped independently.
+
+SPINBRIDGE stays MIT and stays the attester rail. It still never learns about pools or fees.
