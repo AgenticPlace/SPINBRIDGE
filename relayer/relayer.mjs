@@ -25,7 +25,7 @@ import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { JsonRpcProvider, Wallet, Contract, getAddress, ZeroAddress } from './ethers.mjs';
 import {
-  TYPES, domainFor, typedValue, digest, opIdOf, normalizeMessage, messageToJson, planDeliver, validateConfig, nextCursor,
+  TYPES, domainFor, typedValue, digest, opIdOf, normalizeMessage, messageToJson, planDeliver, validateConfig, nextCursor, gasGate,
 } from './relay-logic.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -165,6 +165,11 @@ async function attestPass(cfg, st, chains, attesters) {
 
 /** RELAYER: deliver every pooled opId that has a quorum under the destination's current epoch. */
 async function relayPass(cfg, st, chains, relayerKey) {
+  const petrol = cfg.petrolstation ? await petrolLatest(cfg.petrolstation) : null;
+  if (cfg.petrolstation) {
+    if (!petrol) log(`petrolstation unreachable (${cfg.petrolstation}): delivering without gas data this pass`);
+    else log('gas ' + cfg.chains.map((c) => { const g = gasGate(petrol, c.chainId, c.maxGasGwei); return `${c.chainId}:${g.gasGwei ?? '?'}gwei/${g.blockTimeS ?? '?'}s${c.maxGasGwei !== undefined ? `≤${c.maxGasGwei}` : ''}`; }).join(' '));
+  }
   for (const [opId, pool] of Object.entries(st.attestations)) {
     if (st.delivered[opId]) continue;
     const dst = chains.get(pool.dstChainId);
@@ -193,6 +198,9 @@ async function relayPass(cfg, st, chains, relayerKey) {
       log(`preflight FAILED ${opId.slice(0, 10)}: ${e.shortMessage || e.message}`);
       continue;
     }
+    const capOf = (cfg.chains.find((c) => c.chainId === dst.chainId) || {}).maxGasGwei;
+    const gas = gasGate(petrol, dst.chainId, capOf);
+    if (gas.act === 'wait') { log(`wait ${opId.slice(0, 10)}: ${gas.reason} on ${dst.chainId} (petrolstation)`); continue; }
     if (!LIVE) { log(`DRY-RUN would deliver ${opId.slice(0, 10)} on ${dst.chainId} with ${plan.sigs.length} sigs [${plan.signers.map((s) => s.slice(0, 8)).join(',')}]`); continue; }
     const signer = new Wallet(relayerKey, dst.provider);
     const tx = await dst.bridge.connect(signer).deliver(plan.message, plan.sigs);
@@ -200,6 +208,14 @@ async function relayPass(cfg, st, chains, relayerKey) {
     st.delivered[opId] = { chainId: dst.chainId, tx: rc.hash, block: rc.blockNumber };
     log(`DELIVERED ${opId.slice(0, 10)} on ${dst.chainId} tx=${rc.hash}`);
   }
+}
+
+/** The petrolstation's latest.json, or null (never throws: missing gas data never stops the relayer). */
+async function petrolLatest(url) {
+  try {
+    const r = await fetch(url, { signal: AbortSignal.timeout(5000) });
+    return r.ok ? await r.json() : null;
+  } catch { return null; }
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });

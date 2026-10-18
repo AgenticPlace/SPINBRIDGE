@@ -1,5 +1,6 @@
 {
   "$comment": "SPINBRIDGE relayer config. NO KEYS HERE — attesters: env SPINBRIDGE_ATTESTER_PKS=0x..,0x.. ; relayer: env SPINBRIDGE_RELAYER_PK=0x..",
+  "$comment_gas": "optional: \"petrolstation\": \"http://127.0.0.1:4029/petrolstation/latest.json\" logs each chain's live gas + block time every pass; a chain's \"maxGasGwei\": 30 makes deliveries there wait (stay pooled) while gas is above it. Missing gas data never blocks a delivery.",
   "threshold": 2,
   "pollIntervalMs": 2000,
   "confirmations": 0,

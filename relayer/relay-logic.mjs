@@ -150,6 +150,10 @@ export function validateConfig(cfg) {
   if (cfg.pollIntervalMs !== undefined && !(Number.isInteger(cfg.pollIntervalMs) && cfg.pollIntervalMs >= 100)) errs.push('pollIntervalMs must be ≥ 100');
   if (cfg.confirmations !== undefined && !(Number.isInteger(cfg.confirmations) && cfg.confirmations >= 0)) errs.push('confirmations must be ≥ 0');
   if (typeof cfg.stateFile !== 'string' || !cfg.stateFile) errs.push('stateFile must be a path');
+  if (cfg.petrolstation !== undefined && !(typeof cfg.petrolstation === 'string' && /^https?:\/\//.test(cfg.petrolstation))) errs.push('petrolstation must be an http(s) url to latest.json');
+  for (const c of cfg.chains || []) {
+    if (c.maxGasGwei !== undefined && !(typeof c.maxGasGwei === 'number' && c.maxGasGwei > 0)) errs.push(`chain ${c.chainId}: maxGasGwei must be a positive number`);
+  }
   for (const k of ['attesterKeys', 'relayerKey', 'privateKey', 'keys']) if (k in (cfg || {})) errs.push(`config must not contain keys (${k}) — use env SPINBRIDGE_ATTESTER_PKS / SPINBRIDGE_RELAYER_PK`);
   return errs;
 }
@@ -158,4 +162,24 @@ export function validateConfig(cfg) {
 export function nextCursor(lastScanned, head, confirmations) {
   const safeHead = Math.max(0, head - (confirmations || 0));
   return { from: lastScanned + 1, to: safeHead, hasWork: safeHead >= lastScanned + 1 };
+}
+
+/**
+ * The petrolstation's view of a destination chain before a delivery (DeltaVerse services/petrolstation,
+ * GET /petrolstation/latest.json). Diagnostics always; a gate only when the chain sets maxGasGwei:
+ *   no petrolstation data → go (the gate never blocks on missing data, it only reports it)
+ *   gas ≤ cap → go;  gas > cap → wait (the opId stays pooled and is retried next pass)
+ * @param {object|null} petrol  latest.json, or null
+ * @param {number} chainId
+ * @param {number|undefined} maxGasGwei
+ * @returns {{act: 'go'|'wait', gasGwei: number|null, blockTimeS: number|null, ageS: number|null, reason: string}}
+ */
+export function gasGate(petrol, chainId, maxGasGwei) {
+  const c = petrol && petrol.chains && petrol.chains[String(chainId)];
+  const wei = c && c.latest && c.latest.rpc && c.latest.rpc.gas_price;
+  if (!wei) return { act: 'go', gasGwei: null, blockTimeS: null, ageS: null, reason: 'no petrolstation data for this chain' };
+  const gasGwei = Number(BigInt(wei)) / 1e9;
+  const view = { gasGwei, blockTimeS: c.block_time_s ?? null, ageS: c.gas_age_s ?? null };
+  if (maxGasGwei !== undefined && gasGwei > maxGasGwei) return { act: 'wait', ...view, reason: `gas ${gasGwei} gwei > cap ${maxGasGwei}` };
+  return { act: 'go', ...view, reason: maxGasGwei === undefined ? 'no cap' : `gas ${gasGwei} gwei ≤ cap ${maxGasGwei}` };
 }

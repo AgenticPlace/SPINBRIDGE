@@ -3,7 +3,7 @@
 import { Wallet, verifyTypedData, getAddress } from './ethers.mjs';
 import {
   TYPES, domainFor, digest, typedValue, messageTypehash, opIdOf, normalizeMessage, messageToJson,
-  sortAndDedupSigs, selectQuorum, planDeliver, validateConfig, nextCursor,
+  sortAndDedupSigs, selectQuorum, planDeliver, validateConfig, nextCursor, gasGate,
 } from './relay-logic.mjs';
 
 let pass = 0, fail = 0;
@@ -85,6 +85,19 @@ ok(validateConfig({ ...good, relayerKey: '0x..' }).some((e) => /keys/.test(e)), 
 const c = nextCursor(9, 20, 3);
 ok(c.from === 10 && c.to === 17 && c.hasWork, 'cursor respects confirmations');
 ok(!nextCursor(20, 20, 1).hasWork, 'no work at head');
+
+console.log('petrolstation gas gate');
+const petrol = { chains: { '1': { block_time_s: 12, gas_age_s: 3, latest: { rpc: { gas_price: '45000000000' } } }, '8453': { block_time_s: 2, latest: { rpc: { gas_price: '6000000' } } } } };
+eq(gasGate(petrol, 1, 30).act, 'wait', 'mainnet at 45 gwei over a 30 gwei cap → wait (stays pooled)');
+eq(gasGate(petrol, 1, 50).act, 'go', 'under the cap → go');
+eq(gasGate(petrol, 1, undefined).act, 'go', 'no cap → diagnostics only');
+eq(gasGate(petrol, 8453, 1).gasGwei, 0.006, 'gwei from wei, small values exact');
+eq(gasGate(petrol, 8453, 1).blockTimeS, 2, 'block time reported');
+eq(gasGate(null, 1, 30).act, 'go', 'petrolstation down → never blocks');
+eq(gasGate(petrol, 999, 30).act, 'go', 'uncovered chain → never blocks');
+ok(validateConfig({ ...good, petrolstation: 'ftp://x' }).some((e) => /petrolstation/.test(e)), 'bad petrolstation url');
+ok(validateConfig({ ...good, chains: [{ ...good.chains[0], maxGasGwei: -1 }, good.chains[1]] }).some((e) => /maxGasGwei/.test(e)), 'bad cap');
+eq(validateConfig({ ...good, petrolstation: 'http://127.0.0.1:4029/petrolstation/latest.json', chains: [{ ...good.chains[0], maxGasGwei: 30 }, good.chains[1]] }).length, 0, 'petrolstation + cap accepted');
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
