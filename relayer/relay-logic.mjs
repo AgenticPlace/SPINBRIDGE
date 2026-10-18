@@ -183,3 +183,31 @@ export function gasGate(petrol, chainId, maxGasGwei) {
   if (maxGasGwei !== undefined && gasGwei > maxGasGwei) return { act: 'wait', ...view, reason: `gas ${gasGwei} gwei > cap ${maxGasGwei}` };
   return { act: 'go', ...view, reason: maxGasGwei === undefined ? 'no cap' : `gas ${gasGwei} gwei ≤ cap ${maxGasGwei}` };
 }
+
+// ---- deliveries that land: start at the node's fees, replace (same nonce, +15%) while not mined, never past a cap
+//
+// A delivery is not an emergency (the guard's pause is): it starts at the node's suggested fees and only climbs when
+// the chain is busy. Replacement keeps the nonce, so at most one version lands; a chain's maxGasGwei caps the climb.
+
+/** How long to wait for a delivery before replacing it: 6 blocks of the chain (petrolstation's block time), ≥ 10 s. */
+export function relayWindowMs(blockTimeS) {
+  const bt = Number(blockTimeS) > 0 ? Number(blockTimeS) : 12;
+  return Math.max(10_000, Math.round(6 * bt * 1000));
+}
+
+/** Every fee +pct% (nodes want ≥ 10–12.5% for a same-nonce replacement), rounded up. */
+export function bumpFees(f, pct = 15n) {
+  const up = (x) => (x * (100n + pct) + 99n) / 100n;
+  return Object.fromEntries(Object.entries(f).map(([k, v]) => [k, up(v)]));
+}
+
+/** Clamp fees to a chain's maxGasGwei (undefined = no cap). `capped` = the cap bit, so the climb stops there. */
+export function capFees(f, maxGasGwei) {
+  if (maxGasGwei === undefined) return { fees: f, capped: false };
+  const cap = BigInt(Math.round(maxGasGwei * 1e9));
+  const out = { ...f };
+  let capped = false;
+  for (const k of ['maxFeePerGas', 'gasPrice']) if (out[k] !== undefined && out[k] > cap) { out[k] = cap; capped = true; }
+  if (out.maxPriorityFeePerGas !== undefined && out.maxFeePerGas !== undefined && out.maxPriorityFeePerGas > out.maxFeePerGas) out.maxPriorityFeePerGas = out.maxFeePerGas;
+  return { fees: out, capped };
+}

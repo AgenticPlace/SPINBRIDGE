@@ -3,7 +3,7 @@
 import { Wallet, verifyTypedData, getAddress } from './ethers.mjs';
 import {
   TYPES, domainFor, digest, typedValue, messageTypehash, opIdOf, normalizeMessage, messageToJson,
-  sortAndDedupSigs, selectQuorum, planDeliver, validateConfig, nextCursor, gasGate,
+  sortAndDedupSigs, selectQuorum, planDeliver, validateConfig, nextCursor, gasGate, relayWindowMs, bumpFees, capFees,
 } from './relay-logic.mjs';
 
 let pass = 0, fail = 0;
@@ -98,6 +98,18 @@ eq(gasGate(petrol, 999, 30).act, 'go', 'uncovered chain → never blocks');
 ok(validateConfig({ ...good, petrolstation: 'ftp://x' }).some((e) => /petrolstation/.test(e)), 'bad petrolstation url');
 ok(validateConfig({ ...good, chains: [{ ...good.chains[0], maxGasGwei: -1 }, good.chains[1]] }).some((e) => /maxGasGwei/.test(e)), 'bad cap');
 eq(validateConfig({ ...good, petrolstation: 'http://127.0.0.1:4029/petrolstation/latest.json', chains: [{ ...good.chains[0], maxGasGwei: 30 }, good.chains[1]] }).length, 0, 'petrolstation + cap accepted');
+
+console.log('deliveries that land');
+eq(relayWindowMs(12), 72_000, 'Ethereum: 6 blocks = 72 s');
+eq(relayWindowMs(0.28), 10_000, 'Arbitrum: never under 10 s');
+eq(relayWindowMs(null), 72_000, 'unknown block time → 12 s blocks');
+{
+  const b = bumpFees({ maxFeePerGas: 100n, maxPriorityFeePerGas: 10n });
+  ok(b.maxFeePerGas === 115n && b.maxPriorityFeePerGas === 12n, 'bump +15% rounded up (≥ the 10–12.5% nodes want)');
+  const c = capFees({ maxFeePerGas: 40n * 10n ** 9n, maxPriorityFeePerGas: 50n * 10n ** 9n }, 30);
+  ok(c.capped && c.fees.maxFeePerGas === 30n * 10n ** 9n && c.fees.maxPriorityFeePerGas === 30n * 10n ** 9n, 'cap clamps the fee cap and the tip under it');
+  ok(!capFees({ gasPrice: 1n }, undefined).capped, 'no cap → untouched');
+}
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

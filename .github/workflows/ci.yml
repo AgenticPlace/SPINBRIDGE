@@ -93,6 +93,8 @@ jobs:
         run: bash scripts/e2e-anvil.sh
       - name: e2e (12-decimal xwAR asset family)
         run: ASSET=xwar bash scripts/e2e-anvil.sh
+      - name: deliveries that land (anvil with mining off — replaced, capped, resumed)
+        run: node relayer/send.anvil.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

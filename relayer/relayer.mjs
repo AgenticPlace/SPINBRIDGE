@@ -24,6 +24,7 @@ import { readFileSync, writeFileSync, existsSync, renameSync } from 'fs';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { JsonRpcProvider, Wallet, Contract, getAddress, ZeroAddress } from './ethers.mjs';
+import { sendUntilMined } from './send.mjs';
 import {
   TYPES, domainFor, typedValue, digest, opIdOf, normalizeMessage, messageToJson, planDeliver, validateConfig, nextCursor, gasGate,
 } from './relay-logic.mjs';
@@ -186,7 +187,7 @@ async function relayPass(cfg, st, chains, relayerKey) {
       attesters: new Set(attesterList.map(getAddress)), mintCurrentLimit,
     });
     if (plan.act === 'skip') {
-      if (plan.reason === 'already-delivered') { st.delivered[opId] = { at: 'seen' }; }
+      if (plan.reason === 'already-delivered') { st.delivered[opId] = { at: 'seen' }; if (st.pending) delete st.pending[opId]; }
       log(`${plan.act} ${opId.slice(0, 10)}: ${plan.reason}`);
       continue;
     }
@@ -203,10 +204,24 @@ async function relayPass(cfg, st, chains, relayerKey) {
     if (gas.act === 'wait') { log(`wait ${opId.slice(0, 10)}: ${gas.reason} on ${dst.chainId} (petrolstation)`); continue; }
     if (!LIVE) { log(`DRY-RUN would deliver ${opId.slice(0, 10)} on ${dst.chainId} with ${plan.sigs.length} sigs [${plan.signers.map((s) => s.slice(0, 8)).join(',')}]`); continue; }
     const signer = new Wallet(relayerKey, dst.provider);
-    const tx = await dst.bridge.connect(signer).deliver(plan.message, plan.sigs);
-    const rc = await tx.wait();
-    st.delivered[opId] = { chainId: dst.chainId, tx: rc.hash, block: rc.blockNumber };
-    log(`DELIVERED ${opId.slice(0, 10)} on ${dst.chainId} tx=${rc.hash}`);
+    // a delivery that lands: replaced at +15% while not mined (never past maxGasGwei); one left pending resumes next pass
+    st.pending = st.pending || {};
+    const data = dst.bridge.interface.encodeFunctionData('deliver', [plan.message, plan.sigs]);
+    const r = await sendUntilMined(signer, { to: dst.bridge.target, data }, {
+      blockTimeS: gas.blockTimeS, maxGasGwei: capOf, resume: st.pending[opId], log: (m) => log(`  ${opId.slice(0, 10)}: ${m}`),
+    });
+    if (r.mined) {
+      delete st.pending[opId];
+      if (r.status !== 1) { log(`delivery REVERTED ${opId.slice(0, 10)} on ${dst.chainId} tx=${r.hash}`); continue; }
+      st.delivered[opId] = { chainId: dst.chainId, tx: r.hash, block: r.blockNumber, replacements: r.replacements };
+      log(`DELIVERED ${opId.slice(0, 10)} on ${dst.chainId} tx=${r.hash}${r.replacements ? ` after ${r.replacements} replacement(s)` : ''}`);
+    } else if (r.consumed) {
+      delete st.pending[opId];
+      log(`nonce consumed elsewhere for ${opId.slice(0, 10)}: re-checking next pass`);
+    } else {
+      st.pending[opId] = r.pending;
+      log(`PENDING ${opId.slice(0, 10)} on ${dst.chainId}: nonce ${r.pending.nonce}, ${r.pending.hashes.length} version(s) — resumes next pass`);
+    }
   }
 }
 
