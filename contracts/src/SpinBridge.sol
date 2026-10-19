@@ -105,12 +105,13 @@ contract SpinBridge is ISpinBridge, Ownable2Step, Pausable, ReentrancyGuard, EIP
     /// @inheritdoc ISpinBridge
     /// @dev As `send`, carrying `payloadHash` in the signed message: the destination's arrival contract
     ///      (the `recipient`) settles only an order that hashes to it. The bridge never reads it.
-    function sendWithPayload(address token, uint256 amount, uint256 dstChainId, address recipient, bytes32 payloadHash)
-        external
-        nonReentrant
-        whenNotPaused
-        returns (bytes32 opId)
-    {
+    function sendWithPayload(
+        address token,
+        uint256 amount,
+        uint256 dstChainId,
+        address recipient,
+        bytes32 payloadHash
+    ) external nonReentrant whenNotPaused returns (bytes32 opId) {
         return _send(token, msg.sender, amount, dstChainId, recipient, msg.sender, payloadHash);
     }
 
@@ -129,19 +130,23 @@ contract SpinBridge is ISpinBridge, Ownable2Step, Pausable, ReentrancyGuard, EIP
     }
 
     /// @inheritdoc ISpinBridge
-    function sendCanonicalWithPayload(address xToken, uint256 amount, uint256 dstChainId, address recipient, bytes32 payloadHash)
-        external
-        nonReentrant
-        whenNotPaused
-        returns (bytes32 opId)
-    {
+    function sendCanonicalWithPayload(
+        address xToken,
+        uint256 amount,
+        uint256 dstChainId,
+        address recipient,
+        bytes32 payloadHash
+    ) external nonReentrant whenNotPaused returns (bytes32 opId) {
         return _sendCanonical(xToken, amount, dstChainId, recipient, payloadHash);
     }
 
-    function _sendCanonical(address xToken, uint256 amount, uint256 dstChainId, address recipient, bytes32 payloadHash)
-        internal
-        returns (bytes32 opId)
-    {
+    function _sendCanonical(
+        address xToken,
+        uint256 amount,
+        uint256 dstChainId,
+        address recipient,
+        bytes32 payloadHash
+    ) internal returns (bytes32 opId) {
         address lockbox = lockboxOf[xToken];
         if (lockbox == address(0)) revert NoLockbox();
         if (amount == 0) revert ZeroAmount();

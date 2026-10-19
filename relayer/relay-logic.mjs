@@ -189,6 +189,14 @@ export function gasGate(petrol, chainId, maxGasGwei) {
 // A delivery is not an emergency (the guard's pause is): it starts at the node's suggested fees and only climbs when
 // the chain is busy. Replacement keeps the nonce, so at most one version lands; a chain's maxGasGwei caps the climb.
 
+/**
+ * Gas headroom over an estimate: +25 %. SpinXERC20's rate limits store block.timestamp on every mint and burn, so a
+ * transaction estimated in one second and mined in the next can need more gas than estimated (a no-op SSTORE becomes
+ * a write) — sent with the bare estimate it runs out of gas about one time in six. Unused gas is not charged.
+ */
+export const GAS_HEADROOM_BPS = 2500n;
+export const withHeadroom = (estimate) => (BigInt(estimate) * (10_000n + GAS_HEADROOM_BPS) + 9_999n) / 10_000n;
+
 /** How long to wait for a delivery before replacing it: 6 blocks of the chain (petrolstation's block time), ≥ 10 s. */
 export function relayWindowMs(blockTimeS) {
   const bt = Number(blockTimeS) > 0 ? Number(blockTimeS) : 12;

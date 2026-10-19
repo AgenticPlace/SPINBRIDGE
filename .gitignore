@@ -14,3 +14,7 @@ scripts/.e2e/
 # misc
 .env
 *.log
+
+# release gate logs (docs/GATE-REPORT.md is committed) and the fork rehearsal
+.gate/
+scripts/.rehearse/

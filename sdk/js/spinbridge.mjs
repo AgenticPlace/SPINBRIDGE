@@ -84,7 +84,8 @@ export class SpinBridgeClient {
     };
   }
 
-  /** buildSend — unsigned {approveTx|null, sendTx, spender}. `sender` is who will sign. */
+  /** buildSend — unsigned {approveTx|null, sendTx, spender}. `sender` is who will sign. sendTx has no gasLimit: estimate
+   *  it after the approval and add headroom (+25 %, as send() does) — never send the bare estimate (see send()). */
   /** `payloadHash` (bytes32, optional) binds an arrival order — e.g. SPINTRADE's SpinArrival swap — into the signed
    *  message; the bridge only carries it. Omit it (or pass zero) for a plain transfer. */
   async buildSend(srcChainId, dstChainId, token, amount, recipient, sender, { canonical = false, payloadHash = ZERO_HASH } = {}) {
@@ -113,7 +114,10 @@ export class SpinBridgeClient {
     const s = signer.provider ? signer : signer.connect(src.provider);
     const plan = await this.buildSend(srcChainId, dstChainId, token, amount, recipient, await s.getAddress(), { canonical, payloadHash });
     if (plan.approveTx) await (await s.sendTransaction(plan.approveTx)).wait();
-    const rc = await (await s.sendTransaction(plan.sendTx)).wait();
+    // +25 % over the estimate (after the approval, so the estimate sees it): SpinXERC20's rate limits store
+    // block.timestamp, so a bare estimate made one second before the block can run out of gas
+    const est = await s.estimateGas({ ...plan.sendTx, from: await s.getAddress() });
+    const rc = await (await s.sendTransaction({ ...plan.sendTx, gasLimit: (est * 12_500n + 9_999n) / 10_000n })).wait();
     const sent = rc.logs.map((l) => { try { return bridgeIface.parseLog(l); } catch { return null; } }).find((l) => l && l.name === 'Sent');
     if (!sent) throw new Error('Sent event not found in receipt');
     return { opId: sent.args.opId, txHash: rc.hash, block: rc.blockNumber, message: this._msg(sent.args.message) };

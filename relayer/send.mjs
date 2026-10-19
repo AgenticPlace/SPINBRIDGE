@@ -4,7 +4,7 @@
  * nonce consumed, ends it. If nothing lands in this pass it returns the pending state, so the next pass RESUMES the
  * same nonce instead of sending a second, competing delivery. Policy in relay-logic.mjs.
  */
-import { relayWindowMs, bumpFees, capFees } from './relay-logic.mjs';
+import { relayWindowMs, bumpFees, capFees, withHeadroom } from './relay-logic.mjs';
 
 const big = (o) => Object.fromEntries(Object.entries(o || {}).map(([k, v]) => [k, BigInt(v)]));
 const str = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v.toString()]));
@@ -32,10 +32,12 @@ export async function sendUntilMined(signer, tx, o = {}) {
     hashes = [];
   }
   const windowMs = o.windowMs ?? relayWindowMs(o.blockTimeS);
+  // never the bare estimate: rate-limit timestamps make execution gas move between seconds (relay-logic GAS_HEADROOM_BPS)
+  const gasLimit = o.gasLimit ?? withHeadroom(await p.estimateGas({ ...tx, from: signer.address }));
   for (let i = 0; i <= (o.bumps ?? 4); i++) {
     if (!(o.resume && i === 0)) {
       try {
-        const sent = await signer.sendTransaction({ ...tx, nonce, ...fees });
+        const sent = await signer.sendTransaction({ ...tx, nonce, gasLimit, ...fees });
         hashes.push(sent.hash);
         log(`sent ${sent.hash} nonce ${nonce}${hashes.length > 1 ? ` (replacement ${hashes.length - 1})` : ''}`);
       } catch (e) {

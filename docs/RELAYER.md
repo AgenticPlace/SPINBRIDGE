@@ -47,5 +47,27 @@ SPINBRIDGE_ATTESTER_PKS=0x..,0x.. node relayer/relayer.mjs --role attester      
 SPINBRIDGE_RELAYER_PK=0x.. node relayer/relayer.mjs --role relayer --live        # submit deliveries
 ```
 
+## Gas: the petrolstation, caps, and deliveries that land
+
+**Diagnostics.** With `"petrolstation": "http://127.0.0.1:4029/petrolstation/latest.json"` in the config, every
+pass logs each chain's live gas and block time. The petrolstation is DeltaVerse `services/petrolstation`.
+
+**A cap.** A chain's `"maxGasGwei": 30` makes deliveries there **wait** while gas is above it. They stay pooled and
+are never dropped. Missing gas data never blocks a delivery.
+
+**Deliveries that land** (`relayer/send.mjs`):
+- Every version carries the **same explicit gas limit: the estimate +25 %** (`withHeadroom`). SpinXERC20's rate
+  limits store `block.timestamp` on each mint and burn, so a call estimated in one second and mined in the next can
+  need more gas than estimated. With the bare estimate, about one send in six ran out of gas. Unused gas is not
+  charged. The JS SDK's `send()` and the e2e do the same.
+- `deliver` goes out at the node's fees and is watched for ~6 blocks (the petrolstation's block time; never under
+  10 s).
+- If it isn't mined, it is **replaced with the same nonce at +15 %**, never past the cap, up to 4 times. Only one
+  version can land.
+- If none lands in the pass, its `{nonce, hashes, fees}` go into the state file's `pending`, and the next pass
+  **resumes that nonce** instead of sending a second delivery.
+- Tested on anvil with mining off (`node relayer/send.anvil.mjs`, in CI): a stuck delivery is replaced and exactly
+  one lands, the cap stops the climb, and a resume uses no second nonce.
+
 Notes: providers use `cacheTimeout: -1` (instamine chains outrun ethers' 250 ms perform cache); the
 state file is written atomically; `deliveredSeen`/`delivered` entries stop re-processing.

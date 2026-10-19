@@ -35,6 +35,12 @@ jobs:
       - run: FOUNDRY_PROFILE=gascheck forge build
       - run: forge fmt --check
       - run: forge test -vv
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install slither-analyzer
+      - name: slither (every High/Medium must be triaged in slither-triage.json)
+        run: python3 ../scripts/slither_gate.py
       - name: gas snapshot (informational — fuzz gas is nondeterministic)
         run: forge snapshot --diff
         continue-on-error: true

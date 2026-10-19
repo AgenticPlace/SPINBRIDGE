@@ -17,6 +17,10 @@
  *   node deploy/deploy-multichain.mjs --offline      # predict only, no RPC
  *   node deploy/deploy-multichain.mjs --chains 1,32769
  *   node deploy/deploy-multichain.mjs --offline --asset xwar     # another asset family (same factory/bridge)
+ *   node deploy/deploy-multichain.mjs --legs deploy/spinbridge-testnet-legs.json --plan   # testnets + owner commands
+ *
+ * --plan prints, per leg, the exact forge command the owner runs (keys: --ledger, or --private-key $NAME with
+ * --key-env NAME; never a literal key), then the relayer config and the post-deploy steps. It still signs nothing.
  */
 import { readFileSync, writeFileSync, existsSync } from 'fs';
 import { resolve, dirname } from 'path';
@@ -34,11 +38,15 @@ const ASSET_ID = opt('--asset', 'xsci');
 const CREATE2 = '0x4e59b44847b379578588920cA78FbF26c0B4956C';
 const ZERO = '0x0000000000000000000000000000000000000000';
 
-const legsPath = resolve(HERE, 'spinbridge-legs.json');
+const legsPath = resolve(opt('--legs', resolve(HERE, 'spinbridge-legs.json')));
+const PLAN = flag('--plan');
+const KEY_ENV = opt('--key-env', '');
 const salts = JSON.parse(readFileSync(resolve(HERE, 'salts.json'), 'utf8'));
 const legs = JSON.parse(readFileSync(legsPath, 'utf8'));
 const rpcMapPath = process.env.RPC_MAP || '/home/hacker/DeltaVerse/deploy/rpc-map.json';
 const rpcMap = existsSync(rpcMapPath) ? JSON.parse(readFileSync(rpcMapPath, 'utf8')).chains : {};
+/** A leg's RPCs: the legs file's own first, then the shared map's (an empty list in either never hides the other). */
+const rpcsOf = (leg) => [...new Set([...(leg.rpc || []), ...(rpcMap[String(leg.chainId)]?.rpc || [])])];
 
 // inputs that determine the initcode — MUST match what the forge script is run with
 const SALT_TAG = process.env.SALT_TAG || legs.saltTag || salts.saltTag;
@@ -74,7 +82,7 @@ const bridgeInputsKnown = ATTESTERS.length > 0 && THRESHOLD > 0;
 const bridgeAddr = bridgeInputsKnown
   ? create2(salt(salts.suffixes.bridge), ethers.concat([B.bytecode, enc(['address', 'address[]', 'uint256'], [OWNER, ATTESTERS, THRESHOLD])]))
   : null;
-const canonical = ASSET.canonical?.address || null;
+const canonical = ASSET.canonical?.address || null; // null on testnets: the canonical leg deploys a mock (ASSET.canonical.deploy)
 const lockboxAddr = canonical
   ? create2(keccak256(ethers.concat([salt(salts.suffixes.lockbox), tokenAddr, canonical])), ethers.concat([L.bytecode, enc(['address', 'address'], [tokenAddr, canonical])]), factoryAddr)
   : null;
@@ -90,7 +98,7 @@ console.log('');
 async function probe(leg) {
   const rec = { ...leg, predicted: { factory: factoryAddr, token: tokenAddr, bridge: bridgeAddr, lockbox: /canonical/.test(leg.role) ? lockboxAddr : null } };
   if (OFFLINE) { rec.status = leg.status === 'live' ? 'live' : 'not-deployed'; rec.probe = 'offline'; return rec; }
-  const rpcs = (rpcMap[String(leg.chainId)]?.rpc || leg.rpc || []).slice(0, 3);
+  const rpcs = rpcsOf(leg).slice(0, 3);
   if (!rpcs.length) { rec.status = 'rpc_unreachable'; rec.probe = 'no rpc known'; return rec; }
   for (const rpc of rpcs) {
     try {
@@ -124,3 +132,33 @@ legs.predictedAddresses[ASSET_ID] = { saltTag: SALT_TAG, factory: factoryAddr, t
 if (ASSET.status !== 'live') ASSET.status = out.every((r) => r.status === 'live') && out.length ? 'live' : (out.some((r) => r.status === 'live' || r.status === 'partial') ? 'partial' : ASSET.status);
 writeFileSync(legsPath, JSON.stringify(legs, null, 2) + '\n');
 console.log(`\nwrote ${legsPath}`);
+
+if (PLAN) {
+  const signer = KEY_ENV ? `--private-key $${KEY_ENV}` : `--ledger --sender ${DEPLOYER}`;
+  const ids = wanted.map((l) => l.chainId);
+  const env = [`SALT_TAG=${SALT_TAG}`, `OWNER=${OWNER}`, `ATTESTERS=${ATTESTERS.join(',') || '<a1>,<a2>,<a3>'}`, `THRESHOLD=${THRESHOLD || '<majority>'}`,
+    `TOKEN_NAME="${TOKEN_NAME}"`, `TOKEN_SYMBOL=${TOKEN_SYMBOL}`, `TOKEN_DECIMALS=${TOKEN_DECIMALS}`,
+    `MINT_LIMIT=${ASSET.mintLimit ?? '<per-day, what you can afford to lose>'}`, `BURN_LIMIT=${ASSET.burnLimit ?? '<per-day>'}`].join(' ');
+  console.log(`\n# OWNER PLAN — ${legs.name ?? 'SPINBRIDGE'} · asset ${ASSET_ID} · run from contracts/ after \`forge build\`. Nothing here has been sent.`);
+  console.log(`# Same inputs on every leg, or the addresses will not match. Check each leg's status above first.`);
+  for (const l of wanted) {
+    const r = out.find((x) => x.chainId === l.chainId);
+    const rpc = (rpcsOf(l)[0] ?? '<rpc>');
+    const canon = /canonical/.test(l.role) ? (canonical || ASSET.canonical?.deploy || '<canonical address>') : 'none';
+    const peers = ids.filter((x) => x !== l.chainId).join(',');
+    console.log(`\n## ${l.chainId} ${l.name} (${l.role}) — ${r?.status ?? '?'}`);
+    if (r?.status === 'live') { console.log('   already live at the predicted addresses: nothing to run'); continue; }
+    console.log(`   ${env} \\\n     PEER_CHAIN_IDS=${peers} CANONICAL=${canon} \\\n     forge script script/DeploySpinBridge.s.sol --rpc-url ${rpc} --broadcast --slow ${signer}`);
+  }
+  const relayer = { threshold: THRESHOLD || 2, pollIntervalMs: 2000, confirmations: 2, stateFile: './state.json',
+    petrolstation: 'http://127.0.0.1:4029/petrolstation/latest.json',
+    chains: wanted.map((l) => ({ chainId: l.chainId, name: l.name, rpc: (rpcsOf(l)[0] ?? '<rpc>'), bridge: bridgeAddr ?? '<bridge>', fromBlock: '<deploy block>' })) };
+  console.log(`\n## relayer/config.json (no keys — attesters: SPINBRIDGE_ATTESTER_PKS, relayer: SPINBRIDGE_RELAYER_PK, env only)`);
+  console.log(JSON.stringify(relayer, null, 2));
+  console.log(`\n## then
+  1. node deploy/deploy-multichain.mjs --legs ${legsPath.replace(ROOT + '/', '')}     → every leg 'live' at the same addresses
+  2. owner: transferOwnership(<multisig>) on each bridge and token → the multisig acceptOwnership (two-step)
+  3. start ≥ THRESHOLD attesters (relayer.mjs --role attester --live) on independent hosts, and ≥ 1 relayer (--role relayer --live)
+  4. canary: sendCanonical a small amount, watch it delivered (relayer state lists pooled-but-undelivered opIds)
+  5. professional audit before limits above trivial amounts (docs/SECURITY.md)`);
+}

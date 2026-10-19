@@ -58,12 +58,20 @@ interface ISpinBridge {
         returns (bytes32 opId);
     /// @notice As `send`, with `payloadHash` carried in the signed message (0 = none). The recipient — an
     ///         arrival contract — settles only an order that hashes to it; the bridge never reads it.
-    function sendWithPayload(address token, uint256 amount, uint256 dstChainId, address recipient, bytes32 payloadHash)
-        external
-        returns (bytes32 opId);
-    function sendCanonicalWithPayload(address xToken, uint256 amount, uint256 dstChainId, address recipient, bytes32 payloadHash)
-        external
-        returns (bytes32 opId);
+    function sendWithPayload(
+        address token,
+        uint256 amount,
+        uint256 dstChainId,
+        address recipient,
+        bytes32 payloadHash
+    ) external returns (bytes32 opId);
+    function sendCanonicalWithPayload(
+        address xToken,
+        uint256 amount,
+        uint256 dstChainId,
+        address recipient,
+        bytes32 payloadHash
+    ) external returns (bytes32 opId);
     function deliver(SpinBridgeMessage.Message calldata m, bytes[] calldata sigs) external;
 
     /* ─────────── views ─────────── */

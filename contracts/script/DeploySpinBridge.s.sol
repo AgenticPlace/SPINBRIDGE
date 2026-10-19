@@ -132,9 +132,8 @@ contract DeploySpinBridge is Script {
     }
 
     function _deployBridge() internal {
-        bytes memory initCode = abi.encodePacked(
-            type(SpinBridge).creationCode, abi.encode(owner, attesters, threshold)
-        );
+        bytes memory initCode =
+            abi.encodePacked(type(SpinBridge).creationCode, abi.encode(owner, attesters, threshold));
         pBridge = computeCreate2Address(bridgeSalt, keccak256(initCode));
         if (pBridge.code.length > 0) {
             bridge = SpinBridge(pBridge);

@@ -41,6 +41,10 @@ const K = [
 
 const BRIDGE_ABI = SDK_BRIDGE_ABI, ERC20_ABI = SDK_ERC20_ABI, XERC20_ABI = SDK_XERC20_ABI, LOCKBOX_ABI = SDK_LOCKBOX_ABI;
 
+// every bridge send goes out with +25 % over its estimate: SpinXERC20's rate limits store block.timestamp, so a bare
+// estimate can fall short by a few hundred gas when the block lands a second later (relayer/relay-logic GAS_HEADROOM_BPS)
+const sendWithHeadroom = async (contract, method, ...args) =>
+  contract[method](...args, { gasLimit: ((await contract[method].estimateGas(...args)) * 12_500n + 9_999n) / 10_000n });
 const results = [];
 const check = (name, cond, detail = '') => { results.push({ name, ok: !!cond, detail }); console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${detail ? '  — ' + detail : ''}`); };
 const revertsWith = async (p, needle) => { try { await p; return false; } catch (e) { const s = [e.shortMessage, e.message, e.reason, e.revert && e.revert.name, e.data].filter(Boolean).join(' '); if (needle && !s.includes(needle)) console.log(`   (revert did not name ${needle}: ${s.slice(0, 160)})`); return needle ? s.includes(needle) : true; } };
@@ -80,8 +84,8 @@ async function main() {
   writeFileSync(cfgPath, JSON.stringify({
     threshold: Number(dB.threshold), pollIntervalMs: 500, confirmations: 0, stateFile: './state.json',
     chains: [
-      { chainId: CHAIN_A, name: 'anvil-a', rpc: RPC_A, bridge: dA.bridge, fromBlock: 0 },
-      { chainId: CHAIN_B, name: 'anvil-b', rpc: RPC_B, bridge: dB.bridge, fromBlock: 0 },
+      { chainId: CHAIN_A, name: 'anvil-a', rpc: RPC_A, bridge: dA.bridge, fromBlock: Number(process.env.FROM_A || 0) }, // a fork starts at its fork block
+      { chainId: CHAIN_B, name: 'anvil-b', rpc: RPC_B, bridge: dB.bridge, fromBlock: Number(process.env.FROM_B || 0) },
     ],
   }, null, 2));
   const runRelayer = (extra = []) => spawnSync(process.execPath, [resolve(ROOT, 'relayer/relayer.mjs'), '--once', '--role', 'both', ...extra], {
@@ -106,7 +110,7 @@ async function main() {
   const canonBefore = await canon.balanceOf(alice.a.address);
   await (await canon.connect(alice.a).approve(dA.bridge, AMT)).wait();
   const nonce0 = await bridgeA.outboundNonce();
-  const tx1 = await bridgeA.connect(alice.a).sendCanonical(dA.token, AMT, CHAIN_B, bob.b.address);
+  const tx1 = await sendWithHeadroom(bridgeA.connect(alice.a), 'sendCanonical', dA.token, AMT, CHAIN_B, bob.b.address);
   const rc1 = await tx1.wait();
   const sent1 = rc1.logs.map((l) => { try { return bridgeA.interface.parseLog(l); } catch { return null; } }).find((l) => l && l.name === 'Sent');
   const opId1 = sent1.args.opId;
@@ -136,7 +140,7 @@ async function main() {
   // alice needs xSCI on A: deposit via lockbox? use sendCanonical again for bob, but capture message and DON'T relay yet
   await (await canon.connect(alice.a).approve(dA.bridge, U('5'))).wait();
   const nonce1 = await bridgeA.outboundNonce();
-  await (await bridgeA.connect(alice.a).sendCanonical(dA.token, U('5'), CHAIN_B, bob.b.address)).wait();
+  await (await sendWithHeadroom(bridgeA.connect(alice.a), 'sendCanonical', dA.token, U('5'), CHAIN_B, bob.b.address)).wait();
   const m2 = normalizeMessage({ ...m1, amount: U('5'), nonce: nonce1 });
   const sigs2 = (await Promise.all(attesterWallets.map(async (w) => ({ a: w.address, s: await w.signTypedData(domB, TYPES, typedValue(m2, epochB)) })))).sort((x, y) => (BigInt(x.a) < BigInt(y.a) ? -1 : 1));
   check('1 signature refused (InsufficientSignatures)', await revertsWith(bridgeB.deliver.staticCall(m2, [sigs2[0].s]), 'InsufficientSignatures'));
@@ -153,7 +157,7 @@ async function main() {
   // ── 4. round trip B→A + lockbox.withdraw ──
   await (await tokenB.connect(bob.b).approve(dB.bridge, U('40'))).wait();
   const nonceB0 = await bridgeB.outboundNonce();
-  await (await bridgeB.connect(bob.b).send(dB.token, U('40'), CHAIN_A, alice.a.address)).wait();
+  await (await sendWithHeadroom(bridgeB.connect(bob.b), 'send', dB.token, U('40'), CHAIN_A, alice.a.address)).wait();
   const opBack = opIdOf(CHAIN_B, dB.bridge, nonceB0);
   const live3 = await relayUntil(() => bridgeA.delivered(opBack));
   check('relayer delivers B→A round trip', live3.ok, `${live3.tries} pass(es)`);
@@ -167,7 +171,7 @@ async function main() {
   const H = ethers.keccak256(ethers.toUtf8Bytes('spinarrival-order:e2e'));
   await (await canon.connect(alice.a).approve(dA.bridge, U('2'))).wait();
   const nonceP = await bridgeA.outboundNonce();
-  const rcP = await (await bridgeA.connect(alice.a).sendCanonicalWithPayload(dA.token, U('2'), CHAIN_B, bob.b.address, H)).wait();
+  const rcP = await (await sendWithHeadroom(bridgeA.connect(alice.a), 'sendCanonicalWithPayload', dA.token, U('2'), CHAIN_B, bob.b.address, H)).wait();
   const sentP = rcP.logs.map((l) => { try { return bridgeA.interface.parseLog(l); } catch { return null; } }).find((l) => l && l.name === 'Sent');
   check('sendCanonicalWithPayload: Sent carries the payloadHash', sentP && sentP.args.message[10] === H);
   const mP = normalizeMessage({ ...m1, amount: U('2'), nonce: nonceP, payloadHash: H });
@@ -180,7 +184,7 @@ async function main() {
   // ── 5. attester rotation ──
   await (await canon.connect(alice.a).approve(dA.bridge, U('1'))).wait();
   const nonce3 = await bridgeA.outboundNonce();
-  await (await bridgeA.connect(alice.a).sendCanonical(dA.token, U('1'), CHAIN_B, bob.b.address)).wait();
+  await (await sendWithHeadroom(bridgeA.connect(alice.a), 'sendCanonical', dA.token, U('1'), CHAIN_B, bob.b.address)).wait();
   const op3 = opIdOf(CHAIN_A, dA.bridge, nonce3);
   runRelayer(); // attester pools sigs under epoch 1 (dry-run: not delivered)
   const st = JSON.parse(readFileSync(statePath, 'utf8'));

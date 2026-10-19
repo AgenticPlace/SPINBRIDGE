@@ -22,8 +22,17 @@ deliver(Message, sigs) on B: peer ✓ route ✓ replay ✓ quorum ✓ ──▶ 
 * **No upgrade path, no arbitrary calls, no standing approvals, no zero-default trust.** Attester
   rotation bumps an epoch that voids outstanding signatures without orphaning undelivered messages.
 
-Status: **fully proven locally, never deployed.** 52 forge tests (3 fuzz properties × 512 runs), 43 relayer
-self-tests, 34-assertion two-chain end-to-end (both asset families) — see `contracts/tests/RESULTS.md`. Not audited.
+Status: **finished locally, never deployed.** `bash scripts/release-gate.sh` is green, 11/11 (`docs/GATE-REPORT.md`):
+- 52 forge tests (3 fuzz properties × 512 runs);
+- Slither: 0 High, 2 Medium triaged;
+- 59 relayer self-tests, and 7 anvil tests of deliveries that land;
+- SDK: 63 JS + 19 Python;
+- the 34-assertion two-chain e2e for both asset families;
+- a **testnet rehearsal on forks of Sepolia, Base Sepolia and Arc testnet**: the same addresses on all three, the full
+  e2e, and a Sepolia → Arc delivery.
+
+What remains is the owner's: keys, attesters, the testnet deploys (`docs/DEPLOY.md` §Testnets) and a professional
+audit. Not audited.
 
 ## Layout
 

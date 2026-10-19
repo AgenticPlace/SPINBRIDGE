@@ -82,6 +82,33 @@ artifacts + env inputs and probes each leg (RPC reachable, CREATE2 deployer pres
 addresses), writing statuses back. Last probe: all 9 legs reachable, deployer present everywhere,
 **all `not-deployed`**. Prediction was cross-checked against the forge script on anvil (identical).
 
+## Testnets (rehearsed; not deployed)
+
+`deploy/spinbridge-testnet-legs.json` holds the testnet rail. Nick's CREATE2 factory is on all four chains:
+
+| leg | role |
+|---|---|
+| Sepolia 11155111 | canonical, with a mock asset in the lockbox |
+| Base Sepolia 84532 | remote |
+| Arbitrum Sepolia 421614 | remote |
+| Arc testnet 5042002 | remote; Circle's chain, where USDC is the gas coin |
+
+```bash
+bash scripts/release-gate.sh                                                       # must be green first
+bash scripts/rehearse-testnet.sh                                                   # the launch, on forks of three of them
+node deploy/deploy-multichain.mjs --legs deploy/spinbridge-testnet-legs.json --plan [--key-env NAME]
+```
+
+**The rehearsal** runs the real `DeploySpinBridge` on forks of Sepolia, Base Sepolia and Arc testnet: the same
+factory, token and bridge on all three. It then runs the full e2e (34/34) on Sepolia ↔ Base Sepolia and delivers a
+Sepolia → Arc transfer with the real relayer.
+
+**`--plan`** probes each testnet and prints the owner's exact forge command per leg (`--ledger` by default; keys never
+in a command), the relayer config and the post-deploy steps. It signs nothing.
+
+**Arc testnet** blocklists `0x70997970C51812dc3A010C7d01b50e0d17dc79C8`, anvil's #1, so it must never be an
+operator key there.
+
 ## Going live (checklist — none of this has been done)
 
 1. Decide the canonical chain for SCIEN·TIFIC (default Ethereum) and the attester operators (≥ 5,

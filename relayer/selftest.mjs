@@ -3,7 +3,7 @@
 import { Wallet, verifyTypedData, getAddress } from './ethers.mjs';
 import {
   TYPES, domainFor, digest, typedValue, messageTypehash, opIdOf, normalizeMessage, messageToJson,
-  sortAndDedupSigs, selectQuorum, planDeliver, validateConfig, nextCursor, gasGate, relayWindowMs, bumpFees, capFees,
+  sortAndDedupSigs, selectQuorum, planDeliver, validateConfig, nextCursor, gasGate, relayWindowMs, bumpFees, capFees, withHeadroom,
 } from './relay-logic.mjs';
 
 let pass = 0, fail = 0;
@@ -109,6 +109,11 @@ eq(relayWindowMs(null), 72_000, 'unknown block time → 12 s blocks');
   const c = capFees({ maxFeePerGas: 40n * 10n ** 9n, maxPriorityFeePerGas: 50n * 10n ** 9n }, 30);
   ok(c.capped && c.fees.maxFeePerGas === 30n * 10n ** 9n && c.fees.maxPriorityFeePerGas === 30n * 10n ** 9n, 'cap clamps the fee cap and the tip under it');
   ok(!capFees({ gasPrice: 1n }, undefined).capped, 'no cap → untouched');
+}
+
+{ // gas headroom: never the bare estimate (SpinXERC20 rate limits store block.timestamp)
+  ok(withHeadroom(245_238n) === 306_548n, '+25 % over the estimate, rounded up');
+  ok(withHeadroom(4n) === 5n && withHeadroom(1n) === 2n, 'never below the estimate');
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

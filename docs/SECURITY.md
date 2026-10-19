@@ -51,9 +51,17 @@ that refill linearly over 24 h. Owner-set, issuer-controlled, and independent of
   opIds (the relayer state file lists them with reasons).
 * **xERC20 lockbox is unlimited by design.** Only register a lockbox over the *genuine* canonical asset;
   the factory now enforces token-owner-only, once.
-* **Not audited.** 52 forge tests (incl. 3 × 512-run fuzz properties), 43 relayer self-tests and a
-  34-assertion two-chain e2e are evidence, not an audit. Commission a professional review before any
-  value goes live.
+* **Not audited.** The release gate (`scripts/release-gate.sh`, green 11/11) is evidence, not an audit. It covers:
+  - 52 forge tests, including 3 × 512-run fuzz properties;
+  - Slither, with 0 High and 2 Medium, both triaged as false positives in `contracts/slither-triage.json`;
+  - 59 relayer self-tests and 7 anvil send tests;
+  - the 34-assertion two-chain e2e for both asset families;
+  - a three-chain testnet rehearsal on forks.
+
+  Commission a professional review before any value goes live.
+* **Gas spikes** cannot strand the relayer. Deliveries start at the node's fees and are replaced with the same nonce
+  at +15 % every ~6 blocks, never past a chain's `maxGasGwei`. A delivery left pending resumes on the same nonce on
+  the next pass, so a second competing delivery is never sent (`relayer/send.mjs`).
 
 ## What was checked in this pass
 
