@@ -46,13 +46,19 @@ export async function sendUntilMined(signer, tx, o = {}) {
         log(`not accepted (${m.slice(0, 70)})`);
       }
     }
-    const until = Date.now() + windowMs;
-    while (Date.now() < until) {
+    const minedOne = async () => {
       for (const h of hashes) {
         const rc = await p.getTransactionReceipt(h).catch(() => null);
         if (rc) return { mined: true, hash: h, status: rc.status, blockNumber: rc.blockNumber, replacements: hashes.length - 1 };
       }
-      if ((await p.getTransactionCount(signer.address, 'latest')) > nonce) return { mined: false, consumed: true, pending: null };
+      return null;
+    };
+    const until = Date.now() + windowMs;
+    while (Date.now() < until) {
+      const m = await minedOne();
+      if (m) return m;
+      // the nonce is used: ours if one of our versions has a receipt now (the block can land between the two reads)
+      if ((await p.getTransactionCount(signer.address, 'latest')) > nonce) return (await minedOne()) ?? { mined: false, consumed: true, pending: null };
       await new Promise((r) => setTimeout(r, o.pollMs ?? 1000));
     }
     const next = capFees(bumpFees(fees), o.maxGasGwei);
