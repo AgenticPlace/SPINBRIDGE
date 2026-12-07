@@ -153,6 +153,7 @@ export function validateConfig(cfg) {
   if (cfg.petrolstation !== undefined && !(typeof cfg.petrolstation === 'string' && /^https?:\/\//.test(cfg.petrolstation))) errs.push('petrolstation must be an http(s) url to latest.json');
   for (const c of cfg.chains || []) {
     if (c.maxGasGwei !== undefined && !(typeof c.maxGasGwei === 'number' && c.maxGasGwei > 0)) errs.push(`chain ${c.chainId}: maxGasGwei must be a positive number`);
+    if (c.maxLogRange !== undefined && !(Number.isInteger(c.maxLogRange) && c.maxLogRange >= 1)) errs.push(`chain ${c.chainId}: maxLogRange must be an integer ≥ 1 (blocks per eth_getLogs call)`);
   }
   for (const k of ['attesterKeys', 'relayerKey', 'privateKey', 'keys']) if (k in (cfg || {})) errs.push(`config must not contain keys (${k}) — use env SPINBRIDGE_ATTESTER_PKS / SPINBRIDGE_RELAYER_PK`);
   return errs;
@@ -162,6 +163,45 @@ export function validateConfig(cfg) {
 export function nextCursor(lastScanned, head, confirmations) {
   const safeHead = Math.max(0, head - (confirmations || 0));
   return { from: lastScanned + 1, to: safeHead, hasWork: safeHead >= lastScanned + 1 };
+}
+
+/** Blocks asked for in one eth_getLogs call unless the chain's config says otherwise (`maxLogRange`). */
+export const DEFAULT_LOG_RANGE = 2000;
+/** Calls one pass may spend catching up on one chain; the rest waits for the next pass (the cursor is kept). */
+export const MAX_LOG_CALLS_PER_PASS = 40;
+
+/**
+ * Read logs over [from, to] in windows a public rpc will answer. Public endpoints cap eth_getLogs (Base Sepolia's
+ * answers 200 blocks at most; others cap by time or by result size), so one call over a long gap fails, and a
+ * relayer that was down for an hour would never catch up. A refused window is halved and retried (an rpc that
+ * names its cap, "limited to a 200 range", is taken at its word); the window that works is returned so the
+ * caller can keep it for the next pass. A window of `minRange` that still fails is a real error and is thrown.
+ * Nothing is skipped: `scannedTo` is the last block actually read, and the caller's cursor moves only that far.
+ * @param {(from:number, to:number) => Promise<any[]>} getLogs
+ * @param {{range?:number, minRange?:number, maxCalls?:number, onShrink?:(range:number, why:string)=>void}} o
+ * @returns {Promise<{logs:any[], scannedTo:number, range:number, done:boolean}>}
+ */
+export async function scanLogs(getLogs, from, to, o = {}) {
+  let range = Math.max(1, o.range ?? DEFAULT_LOG_RANGE);
+  const minRange = Math.max(1, o.minRange ?? 1), maxCalls = o.maxCalls ?? MAX_LOG_CALLS_PER_PASS;
+  const logs = [];
+  let cur = from, calls = 0;
+  while (cur <= to && calls < maxCalls) {
+    const end = Math.min(to, cur + range - 1);
+    calls++;
+    try {
+      logs.push(...(await getLogs(cur, end)));
+      cur = end + 1;
+    } catch (e) {
+      if (end - cur + 1 <= minRange) throw e;
+      const why = String((e && (e.shortMessage || e.message)) || e);
+      const named = /limited to an? (\d+)/i.exec(why);
+      const next = named && Number(named[1]) < end - cur + 1 ? Number(named[1]) : Math.floor((end - cur + 1) / 2);
+      range = Math.max(minRange, next);
+      if (o.onShrink) o.onShrink(range, why.slice(0, 120));
+    }
+  }
+  return { logs, scannedTo: cur - 1, range, done: cur > to };
 }
 
 /**

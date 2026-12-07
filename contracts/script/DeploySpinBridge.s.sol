@@ -20,6 +20,7 @@ import {MockCanonical, MockWar} from "../test/mocks/MockTokens.sol";
 ///         env:
 ///           SALT_TAG        string   namespace for all salts            (default "spinbridge.v1")
 ///           OWNER           address  bridge/token owner (Ownable2Step)   (default: broadcaster)
+///           OWNER_IS_EOA    bool     required when OWNER is another address with no code here
 ///           ATTESTERS       a,b,c    attester addresses                  (required)
 ///           THRESHOLD       uint     M of N                              (required)
 ///           PEER_CHAIN_IDS  1,2,3    remote chain ids to wire            (default none)
@@ -77,11 +78,23 @@ contract DeploySpinBridge is Script {
         _record();
     }
 
+    /// @dev An owner with no code is a wallet. A wallet owner must be named on purpose (OWNER_IS_EOA=1), so a
+    ///      mistyped multisig address, or a multisig that does not exist on this chain, cannot become the owner.
+    function _checkOwner() internal view {
+        if (owner != broadcaster && owner.code.length == 0) {
+            require(
+                vm.envOr("OWNER_IS_EOA", false),
+                "OWNER has no code on this chain: set OWNER_IS_EOA=1 if a wallet owner is meant"
+            );
+        }
+    }
+
     function _readEnv() internal {
         (, address b,) = vm.readCallers();
         broadcaster = b;
         saltTag = vm.envOr("SALT_TAG", string("spinbridge.v1"));
         owner = vm.envOr("OWNER", b);
+        _checkOwner();
         attesters = vm.envAddress("ATTESTERS", ",");
         threshold = vm.envUint("THRESHOLD");
         peerChainIds = vm.envOr("PEER_CHAIN_IDS", ",", new uint256[](0));

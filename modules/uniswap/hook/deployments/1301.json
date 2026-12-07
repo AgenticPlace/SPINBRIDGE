@@ -1,0 +1,78 @@
+{
+ "chainId": 1301,
+ "network": "Unichain Sepolia",
+ "rpc": "https://sepolia.unichain.org",
+ "explorer": "https://unichain-sepolia.blockscout.com",
+ "deployer": "0x80040C8C06B886654bCc48fFf648514b7A2dC9F0",
+ "date": "2026-12-06",
+ "PoolManager": "0x00B036B58a818B1BC34d502D3fE730Db729e62AC",
+ "AgentPass": "0xA39c827a67724E1995a05dBdc1C3957993795a1C",
+ "HolderSwapRouter": "0x3baB97Cf0FdF447cD952e14F57B502F189edC221",
+ "AgentHolderFeeHook": "0x233A6D2917b136143eFfC3124A0417fC1c805080",
+ "token0": "0x6bF4ac5a9c5B896EB13ed804aCD305F670954982",
+ "token1": "0xD1DC7fd9E55D6165Eb3419E2E0B93B4555D6299A",
+ "poolId": "0x94d441ea421abeb42c024f49256eecd10e67d478e6b1b93a7d00ec2fa419bb0e",
+ "tickSpacing": 60,
+ "baseFeePips": 1618,
+ "holderFeePips": 618,
+ "audited": false,
+ "note": "AgentPass is a testnet stand-in for iNFT_7857, which is on Hedera testnet only. token0 and token1 are test tokens anyone can mint.",
+ "transactions": [
+  {
+   "hash": "0x26c631b810e2a80e6493394aa2338be4dcc8797e1ea0f774bb112beffd136139",
+   "what": "HolderSwapRouter CREATE"
+  },
+  {
+   "hash": "0xade877c6716b18f04c49f19f0858232a08c21c707a80a73f0afaeae5e1e1eb99",
+   "what": "AgentHolderFeeHook CREATE2"
+  },
+  {
+   "hash": "0xd9380e870c66b9db3651672a5dde1dc987cb843f38fa30b176ce47b684572ad0",
+   "what": "MockERC20 CREATE"
+  },
+  {
+   "hash": "0x74d04a00a8fc2867e35ebdc6f86ca95869557e99772ca8b9dc294096307ce2f3",
+   "what": "MockERC20 CREATE"
+  },
+  {
+   "hash": "0x86cb8aec2db0672e2e5e1345d85855664647c6bec14800e7839dad223c286006",
+   "what": "MockERC20 mint(address,uint256)"
+  },
+  {
+   "hash": "0xf231740fd5ff2927d4e244d44cf110e9a9a3b700e1c6a599b9c040e0be5b57d0",
+   "what": "MockERC20 mint(address,uint256)"
+  },
+  {
+   "hash": "0xbfe8742dcb550ce0e59b0d0df55cc22a4c129b28f607402a1c575e3383658dc0",
+   "what": "MockERC20 approve(address,uint256)"
+  },
+  {
+   "hash": "0x6a0ddf75bd118d55f0b25144db7aadd5cd377434ced0f1fcf9234e693b045b21",
+   "what": "MockERC20 approve(address,uint256)"
+  },
+  {
+   "hash": "0x532929e171206a62a3cc05ee4d265b2b843667bd95959741a9edd73db4b6d91f",
+   "what": "MockERC20 approve(address,uint256)"
+  },
+  {
+   "hash": "0x1d1ec1f61acbebcd7d16c64184a150ff7775e315b719f088e62c8f71a9eb40c0",
+   "what": "MockERC20 approve(address,uint256)"
+  },
+  {
+   "hash": "0x59aca2493d3a1fad3503045c103cc4cae4e3278f169d61e7c5418803fd413764",
+   "what": " initialize((address,address,uint24,int24,address),uint160)"
+  },
+  {
+   "hash": "0x3c5f0dd5172cb25f4772c567e614e9e9ae7eb74628399a85e244ea8b474529be",
+   "what": " modifyLiquidity((address,address,uint24,int24,address),(int24,int24,int256,bytes32),bytes)"
+  },
+  {
+   "hash": "0x79e8a0519a073fe197818aca7828d1cdb3dd2d527f1fd09c18a94d96bbe30118",
+   "what": " swapExactIn((address,address,uint24,int24,address),bool,uint128,uint128,uint160,uint256,bytes)"
+  },
+  {
+   "hash": "0xcec3f603d237d91ec65b60a162d77d09f3cfe02a536338173235ba969ccb0331",
+   "what": " swapExactIn((address,address,uint24,int24,address),bool,uint128,uint128,uint160,uint256,bytes)"
+  }
+ ]
+}

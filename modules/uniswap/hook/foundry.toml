@@ -1,0 +1,24 @@
+# AgentHolderFeeHook: a Uniswap v4 dynamic-fee hook on OpenZeppelin uniswap-hooks' BaseHook.
+#
+# Dependencies live in lib/ (gitignored); ./fetch-deps.sh fetches them at the pinned commits (README.md,
+# "Dependencies"). Run one test file at a time: FOUNDRY_SPARSE_MODE=true forge test --match-path "test/X.t.sol".
+#
+# Settings follow OpenZeppelin uniswap-hooks' own foundry.toml (b5f1057): solc 0.8.26 is required
+# because v4-core's PoolManager pins `pragma solidity 0.8.26` (Deployers deploys it in tests);
+# cancun for transient storage; via_ir off (lighter on RAM than the inft4 build).
+[profile.default]
+src            = "src"
+test           = "test"
+script         = "script"
+out            = "out"
+libs           = ["lib"]
+solc           = "0.8.26"
+evm_version    = "cancun"
+optimizer      = true
+optimizer_runs = 200
+via_ir         = false
+bytecode_hash  = "none"
+gas_limit      = 300000000
+
+[fuzz]
+runs = 256

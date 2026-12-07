@@ -101,6 +101,23 @@ What did **not** move:
 SPINTRADE owns `SpinRoute`, `SpinArrival`, the rails and PHI. SPINBRIDGE owns transport. The SDKs expose
 `buildSend(…, { payloadHash })` (JS) and `build_send(…, payload_hash=…)` (Python).
 
+## SPINTRADE is a DEX of DEXs; SPINBRIDGE is its bridge
+
+SPINTRADE is modular in the way Uniswap is: one router in front of many venues. Its own pools are one venue, a
+Uniswap pool is another, and a route across chains is a third. SPINBRIDGE is the transport under that third kind
+and nothing else. The association, in one table:
+
+| Part | Lives in | Role |
+|---|---|---|
+| Router, venues, PHI, `SpinRoute`, `SpinArrival` | SPINTRADE (`~/SPINTRADE`) | choose the venue, price the trade, charge PHI |
+| Burn, attest, deliver, limits | SPINBRIDGE `contracts/`, `relayer/` | move the token between chains, whole |
+| The call between them | SPINBRIDGE `sdk/js`, `sdk/python` | `quote`, `buildSend(…, payloadHash)`, `status` |
+| A Uniswap v4 pool where a recognised holding pays a lower fee | SPINBRIDGE `modules/uniswap/hook` | a venue SPINTRADE can route to on the arrival chain |
+| PAI in or out through Uniswap v3 | SPINBRIDGE `modules/uniswap/swappai` | a venue for the PAI family |
+
+`modules/uniswap` is a standalone module, like `modules/pontifex`: `SpinBridge.sol` does not import it, call it or
+know its addresses. The rule below still holds. A pool sets a price and a hook sets a fee; the bridge does neither.
+
 ## Non-goals
 
 SPINBRIDGE will not grow CEX awareness, native-AR handling, or arbitrary message passing to serve this flow;

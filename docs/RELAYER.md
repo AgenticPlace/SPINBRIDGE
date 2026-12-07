@@ -39,6 +39,14 @@ the pool file through whatever transport you like — the relayer only needs `{m
 ```
 `validateConfig` rejects duplicate chain ids, non-http RPCs, bad bridge addresses, and **any key field**.
 
+## Reading logs from a public rpc
+
+Public endpoints cap `eth_getLogs`: Base Sepolia's public rpc answers 200 blocks at most (HTTP 413 above), others cap
+by time or by result size. The attester therefore reads in windows: 2,000 blocks by default, or a chain's
+`"maxLogRange": 200`. A refused window is halved and retried; an rpc that names its cap ("limited to a 200 range") is
+taken at its word. At most 40 calls per chain per pass, so a relayer that was down for a day catches up over several
+passes. The cursor moves only as far as was read: no block is skipped and none is counted as read after a failure.
+
 ## Usage
 
 ```bash

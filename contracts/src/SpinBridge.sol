@@ -45,6 +45,11 @@ interface ISpinLockbox {
 ///         attesters, peers, routes, lockboxes, guardian, and unpauses. `guardian` is a fast
 ///         single-key STOP (pause only). Attester rotation bumps `attesterEpoch`, invalidating all
 ///         outstanding signatures; undelivered messages keep their opId and are re-attested.
+///
+///         The owner cannot be made to compromise the bridge for ever: each power that could mint or
+///         misroute value is a POWER_ bit the owner can give up with `renounce(powers)`, one way.
+///         What only stops or narrows the bridge stays: pause, and setting a peer, route or lockbox
+///         to zero.
 contract SpinBridge is ISpinBridge, Ownable2Step, Pausable, ReentrancyGuard, EIP712 {
     using SafeERC20 for IERC20;
     using SpinBridgeMessage for SpinBridgeMessage.Message;
@@ -53,6 +58,21 @@ contract SpinBridge is ISpinBridge, Ownable2Step, Pausable, ReentrancyGuard, EIP
 
     /// @notice Upper bound on the attester set (bounds the signature loop).
     uint256 public constant MAX_ATTESTERS = 32;
+
+    /// @notice Replace the attester set and threshold (`setAttesters`).
+    uint256 public constant POWER_ATTESTERS = 1;
+    /// @notice Trust a bridge on another chain (`setPeer` to a nonzero address).
+    uint256 public constant POWER_PEERS = 2;
+    /// @notice Map a local token to a remote one (`setRoute` to a nonzero address).
+    uint256 public constant POWER_ROUTES = 4;
+    /// @notice Register a lockbox for the canonical path (`setLockbox` to a nonzero address).
+    uint256 public constant POWER_LOCKBOXES = 8;
+    /// @notice Appoint, replace or remove the guardian (`setGuardian`).
+    uint256 public constant POWER_GUARDIAN = 16;
+    uint256 public constant ALL_POWERS = 31;
+
+    /// @notice The powers given up so far, as a sum of the POWER_ constants. Bits are only ever added.
+    uint256 public renounced;
 
     /* ─────────── attester set ─────────── */
 
@@ -284,14 +304,36 @@ contract SpinBridge is ISpinBridge, Ownable2Step, Pausable, ReentrancyGuard, EIP
 
     /* ─────────── governance ─────────── */
 
+    /// @notice Owner. Give up `powers` (a sum of POWER_ constants) for good. There is no way back.
+    /// @dev    After POWER_ATTESTERS is given up the set can never be rotated: a compromised attester
+    ///         can then only be answered by pausing, and by the token issuer lowering this bridge's limits.
+    function renounce(uint256 powers) external onlyOwner {
+        if (powers == 0 || powers & ~ALL_POWERS != 0) revert UnknownPower();
+        renounced |= powers;
+        emit PowersRenounced(powers, renounced);
+    }
+
+    /// @notice Give up ownership. Every power goes with it; nobody can unpause afterwards.
+    function renounceOwnership() public override onlyOwner {
+        renounced = ALL_POWERS;
+        emit PowersRenounced(ALL_POWERS, ALL_POWERS);
+        super.renounceOwnership();
+    }
+
+    function _requirePower(uint256 power) internal view {
+        if (renounced & power != 0) revert PowerRenounced();
+    }
+
     /// @notice Replace the attester set. Bumps the epoch → all outstanding signatures are void.
     function setAttesters(address[] calldata set, uint256 threshold_) external onlyOwner {
+        _requirePower(POWER_ATTESTERS);
         _setAttesters(set, threshold_);
     }
 
     /// @notice Trust `peer` as the SpinBridge on `chainId` (zero to disable that leg).
     function setPeer(uint256 chainId, address peer) external onlyOwner {
         if (chainId == block.chainid) revert SelfPeer();
+        if (peer != address(0)) _requirePower(POWER_PEERS); // closing a leg is always allowed
         peers[chainId] = peer;
         emit PeerSet(chainId, peer);
     }
@@ -299,19 +341,24 @@ contract SpinBridge is ISpinBridge, Ownable2Step, Pausable, ReentrancyGuard, EIP
     /// @notice Map `localToken` to `remoteToken` on `remoteChainId` (zero to disable). Register on BOTH sides.
     function setRoute(address localToken, uint256 remoteChainId, address remoteToken) external onlyOwner {
         if (localToken == address(0)) revert ZeroAddress();
+        if (remoteToken != address(0)) _requirePower(POWER_ROUTES); // closing a route is always allowed
         routes[localToken][remoteChainId] = remoteToken;
         emit RouteSet(localToken, remoteChainId, remoteToken);
     }
 
     /// @notice Register the lockbox that wraps a canonical asset into `xToken` on this chain.
     function setLockbox(address xToken, address lockbox) external onlyOwner {
-        if (lockbox != address(0) && ISpinLockbox(lockbox).XERC20() != xToken) revert LockboxMismatch();
+        if (lockbox != address(0)) {
+            _requirePower(POWER_LOCKBOXES); // removing a lockbox is always allowed
+            if (ISpinLockbox(lockbox).XERC20() != xToken) revert LockboxMismatch();
+        }
         lockboxOf[xToken] = lockbox;
         emit LockboxSet(xToken, lockbox);
     }
 
     /// @notice The fast STOP key. Zero disables the guardian.
     function setGuardian(address guardian_) external onlyOwner {
+        _requirePower(POWER_GUARDIAN);
         guardian = guardian_;
         emit GuardianSet(guardian_);
     }

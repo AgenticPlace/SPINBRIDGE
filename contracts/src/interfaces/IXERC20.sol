@@ -9,11 +9,13 @@ pragma solidity ^0.8.24;
 interface IXERC20 {
     event LockboxSet(address lockbox);
     event BridgeLimitsSet(uint256 mintingLimit, uint256 burningLimit, address indexed bridge);
+    event LimitRaisesRenounced();
 
     error IXERC20_NotHighEnoughLimits();
     error IXERC20_LimitsTooHigh();
     error IXERC20_NotFactory();
     error IXERC20_LockboxAlreadySet();
+    error IXERC20_LimitRaisesRenounced();
 
     /// @notice Set the lockbox that may mint/burn without a rate limit. Factory-only, ONCE.
     function setLockbox(address lockbox) external;

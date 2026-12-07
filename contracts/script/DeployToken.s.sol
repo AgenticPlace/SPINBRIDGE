@@ -95,11 +95,23 @@ contract DeployToken is Script {
         _record();
     }
 
+    /// @dev An owner with no code is a wallet. A wallet owner must be named on purpose (OWNER_IS_EOA=1), so a
+    ///      mistyped multisig address, or a multisig that does not exist on this chain, cannot become the owner.
+    function _checkOwner() internal view {
+        if (owner != broadcaster && owner.code.length == 0) {
+            require(
+                vm.envOr("OWNER_IS_EOA", false),
+                "OWNER has no code on this chain: set OWNER_IS_EOA=1 if a wallet owner is meant"
+            );
+        }
+    }
+
     function _readEnv() internal {
         (, address b,) = vm.readCallers();
         broadcaster = b;
         saltTag = vm.envOr("SALT_TAG", string("spinbridge.v1"));
         owner = vm.envOr("OWNER", b);
+        _checkOwner();
         tokenName = vm.envString("TOKEN_NAME");
         tokenSymbol = vm.envString("TOKEN_SYMBOL");
         uint256 dec = vm.envUint("TOKEN_DECIMALS");

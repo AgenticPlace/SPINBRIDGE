@@ -25,6 +25,7 @@ interface ISpinBridge {
     event RouteSet(address indexed localToken, uint256 indexed remoteChainId, address remoteToken);
     event LockboxSet(address indexed xToken, address lockbox);
     event GuardianSet(address guardian);
+    event PowersRenounced(uint256 powers, uint256 renounced);
 
     /* ─────────── errors ─────────── */
 
@@ -47,6 +48,8 @@ interface ISpinBridge {
     error SelfPeer();
     error LockboxMismatch();
     error NoLockbox();
+    error PowerRenounced();
+    error UnknownPower();
 
     /* ─────────── value paths ─────────── */
 
@@ -92,5 +95,7 @@ interface ISpinBridge {
     function delivered(bytes32 opId) external view returns (bool);
     function outboundNonce() external view returns (uint256);
     function guardian() external view returns (address);
+    function renounced() external view returns (uint256);
+    function renounce(uint256 powers) external;
     function DOMAIN_SEPARATOR() external view returns (bytes32);
 }

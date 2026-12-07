@@ -48,7 +48,7 @@ BRIDGE=$(j deployments/$CHAIN_A.json bridge)
 is "the bridge is at one address on both chains" "$BRIDGE" "$(j deployments/$CHAIN_B.json bridge)"
 
 deploy_token() { # side rpc peer name owner canonical
-  FOUNDRY_PROFILE=create3d SALT_TAG=$TAG TOKEN_NAME="$4" TOKEN_SYMBOL=$SYMBOL TOKEN_DECIMALS=18 OWNER=$5 CANONICAL=$6 MOCK_HOLDER=$ALICE \
+  FOUNDRY_PROFILE=create3d SALT_TAG=$TAG TOKEN_NAME="$4" TOKEN_SYMBOL=$SYMBOL TOKEN_DECIMALS=18 OWNER=$5 OWNER_IS_EOA=1 CANONICAL=$6 MOCK_HOLDER=$ALICE \
     BRIDGE=$BRIDGE MINT_LIMIT=$LIMIT BURN_LIMIT=$LIMIT PEER_CHAIN_IDS=$3 \
     forge script script/DeployToken.s.sol --rpc-url "$2" --unlocked --sender $A0 --slow --broadcast > "$WORK/token-deploy-$1.log" 2>&1 || { tail -30 "$WORK/token-deploy-$1.log"; exit 1; }
   grep -E '\((deployed|live|placed, local chain)\)|mock|wired|TODO|wrote' "$WORK/token-deploy-$1.log" | sed 's/^/     /'

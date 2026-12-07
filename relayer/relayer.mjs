@@ -28,7 +28,7 @@ import { fileURLToPath } from 'url';
 import { JsonRpcProvider, Wallet, Contract, getAddress, ZeroAddress, verifyTypedData } from './ethers.mjs';
 import { sendUntilMined } from './send.mjs';
 import {
-  TYPES, domainFor, typedValue, digest, opIdOf, normalizeMessage, messageToJson, planDeliver, validateConfig, nextCursor, gasGate,
+  TYPES, domainFor, typedValue, digest, opIdOf, normalizeMessage, messageToJson, planDeliver, validateConfig, nextCursor, gasGate, scanLogs,
 } from './relay-logic.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -134,7 +134,14 @@ async function attestPass(cfg, st, chains, attesters) {
     const last = st.cursors[src.chainId] ?? ((src.fromBlock ?? 0) - 1);
     const cur = nextCursor(last, head, cfg.confirmations);
     if (!cur.hasWork) continue;
-    const logs = await src.bridge.queryFilter(src.bridge.filters.Sent(), cur.from, cur.to);
+    // in windows the rpc will answer (FINDINGS: public endpoints cap eth_getLogs); the window that works is kept
+    const scan = await scanLogs((f, t) => src.bridge.queryFilter(src.bridge.filters.Sent(), f, t), cur.from, cur.to, {
+      range: src.logRange ?? src.maxLogRange,
+      onShrink: (r, why) => log(`getLogs on ${src.chainId}: window refused (${why}); now ${r} blocks`),
+    });
+    src.logRange = scan.range;
+    if (!scan.done) log(`getLogs on ${src.chainId}: caught up to block ${scan.scannedTo} of ${cur.to}; the rest next pass`);
+    const logs = scan.logs;
     for (const ev of logs) {
       const raw = ev.args.message;
       const m = normalizeMessage({
@@ -148,7 +155,7 @@ async function attestPass(cfg, st, chains, attesters) {
         st.attestations[opId] = { message: messageToJson(m), srcTx: ev.transactionHash, srcChainId: Number(m.srcChainId), dstChainId: Number(m.dstChainId), epoch: null, sigs: {} };
       }
     }
-    st.cursors[src.chainId] = cur.to;
+    st.cursors[src.chainId] = scan.scannedTo;
   }
   // 2. (re)attest every pooled, undelivered message under the destination's CURRENT epoch
   const epochByChain = new Map();

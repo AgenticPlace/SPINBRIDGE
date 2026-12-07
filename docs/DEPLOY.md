@@ -64,6 +64,7 @@ Env inputs (identical on every chain for identical addresses):
 |---|---|---|
 | `SALT_TAG` | salt namespace | `spinbridge.v1` |
 | `OWNER` | bridge + token owner (Ownable2Step) | broadcaster |
+| `OWNER_IS_EOA` | must be `1` when `OWNER` is another address with **no code on this chain**. Without it the script stops: a mistyped multisig address, or a multisig that exists on another chain only, cannot become the owner | unset |
 | `ATTESTERS` | comma list | required |
 | `THRESHOLD` | M of N | required |
 | `PEER_CHAIN_IDS` | comma list of remote chain ids to wire | none |

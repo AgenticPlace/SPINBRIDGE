@@ -47,6 +47,19 @@ jobs:
         run: forge snapshot --diff
         continue-on-error: true
 
+  uniswap-hook:
+    name: modules/uniswap/hook forge test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults: { run: { working-directory: modules/uniswap/hook } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: ${{ env.FOUNDRY_VERSION }}
+      - run: ./fetch-deps.sh
+      - run: forge test
+
   pontifex:
     name: modules/pontifex forge test
     runs-on: ubuntu-latest

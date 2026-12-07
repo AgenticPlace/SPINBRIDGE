@@ -20,7 +20,8 @@
         11155111,
         84532,
         421614,
-        5042002
+        5042002,
+        296
       ],
       "status": "not-deployed"
     },
@@ -58,8 +59,8 @@
       "lastProbe": "https://ethereum-sepolia-rpc.publicnode.com: ok",
       "predicted": {
         "xsci": {
-          "factory": "0x7Fe9d2f6ddE944d1571F2F9e975805d21911F458",
-          "token": "0xD7297081Fa2451583b92bed435BED5135f5A5B20",
+          "factory": "0x1Ff191AEE9b8B791A3789105Bd6262f88309d56D",
+          "token": "0xf0974260A9d159dBb857dc8b16571bffa5E221a0",
           "bridge": null,
           "lockbox": null
         }
@@ -76,8 +77,8 @@
       "lastProbe": "https://base-sepolia-rpc.publicnode.com: ok",
       "predicted": {
         "xsci": {
-          "factory": "0x7Fe9d2f6ddE944d1571F2F9e975805d21911F458",
-          "token": "0xD7297081Fa2451583b92bed435BED5135f5A5B20",
+          "factory": "0x1Ff191AEE9b8B791A3789105Bd6262f88309d56D",
+          "token": "0xf0974260A9d159dBb857dc8b16571bffa5E221a0",
           "bridge": null,
           "lockbox": null
         }
@@ -94,8 +95,8 @@
       "lastProbe": "https://arbitrum-sepolia-rpc.publicnode.com: ok",
       "predicted": {
         "xsci": {
-          "factory": "0x7Fe9d2f6ddE944d1571F2F9e975805d21911F458",
-          "token": "0xD7297081Fa2451583b92bed435BED5135f5A5B20",
+          "factory": "0x1Ff191AEE9b8B791A3789105Bd6262f88309d56D",
+          "token": "0xf0974260A9d159dBb857dc8b16571bffa5E221a0",
           "bridge": null,
           "lockbox": null
         }
@@ -112,8 +113,26 @@
       "lastProbe": "https://rpc.testnet.arc.io: ok",
       "predicted": {
         "xsci": {
-          "factory": "0x7Fe9d2f6ddE944d1571F2F9e975805d21911F458",
-          "token": "0xD7297081Fa2451583b92bed435BED5135f5A5B20",
+          "factory": "0x1Ff191AEE9b8B791A3789105Bd6262f88309d56D",
+          "token": "0xf0974260A9d159dBb857dc8b16571bffa5E221a0",
+          "bridge": null,
+          "lockbox": null
+        }
+      }
+    },
+    {
+      "chainId": 296,
+      "name": "Hedera Testnet",
+      "role": "remote (HBAR gas; see docs/HEDERA.md)",
+      "rpc": [
+        "https://testnet.hashio.io/api"
+      ],
+      "status": "not-deployed",
+      "lastProbe": "https://testnet.hashio.io/api: ok",
+      "predicted": {
+        "xsci": {
+          "factory": "0x1Ff191AEE9b8B791A3789105Bd6262f88309d56D",
+          "token": "0xf0974260A9d159dBb857dc8b16571bffa5E221a0",
           "bridge": null,
           "lockbox": null
         }
@@ -123,8 +142,8 @@
   "predictedAddresses": {
     "xsci": {
       "saltTag": "spinbridge.testnet.v1",
-      "factory": "0x7Fe9d2f6ddE944d1571F2F9e975805d21911F458",
-      "token": "0xD7297081Fa2451583b92bed435BED5135f5A5B20",
+      "factory": "0x1Ff191AEE9b8B791A3789105Bd6262f88309d56D",
+      "token": "0xf0974260A9d159dBb857dc8b16571bffa5E221a0",
       "bridge": null,
       "lockbox": null,
       "inputs": {

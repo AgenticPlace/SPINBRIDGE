@@ -4,6 +4,7 @@ import { Wallet, verifyTypedData, getAddress } from './ethers.mjs';
 import {
   TYPES, domainFor, digest, typedValue, messageTypehash, opIdOf, normalizeMessage, messageToJson,
   sortAndDedupSigs, selectQuorum, planDeliver, validateConfig, nextCursor, gasGate, relayWindowMs, bumpFees, capFees, withHeadroom,
+  scanLogs, DEFAULT_LOG_RANGE, validateConfig as _vc,
 } from './relay-logic.mjs';
 
 let pass = 0, fail = 0;
@@ -114,6 +115,39 @@ eq(relayWindowMs(null), 72_000, 'unknown block time → 12 s blocks');
 { // gas headroom: never the bare estimate (SpinXERC20 rate limits store block.timestamp)
   ok(withHeadroom(245_238n) === 306_548n, '+25 % over the estimate, rounded up');
   ok(withHeadroom(4n) === 5n && withHeadroom(1n) === 2n, 'never below the estimate');
+}
+
+{ // log scan: windows a public rpc will answer, nothing skipped (Base Sepolia's public rpc answers 200 blocks at most)
+  const rpc = (cap, seen) => async (f, t) => {
+    if (t - f + 1 > cap) throw new Error(`eth_getLogs is limited to a ${cap} range`);
+    seen.push([f, t]);
+    return [`${f}-${t}`];
+  };
+  let seen = [];
+  let r = await scanLogs(rpc(200, seen), 1000, 1999, { range: 2000 });
+  ok(r.done && r.scannedTo === 1999 && r.range === 200, 'a named cap is taken at its word (2000 → 200)');
+  ok(seen.length === 5 && seen[0][0] === 1000 && seen[4][1] === 1999 && seen.every(([f, t], i) => i === 0 || f === seen[i - 1][1] + 1), 'windows are contiguous: no block skipped, none read twice');
+  ok(r.logs.length === 5, 'every window\'s logs are returned');
+
+  seen = [];
+  const vague = async (f, t) => { if (t - f + 1 > 300) throw new Error('query returned more than 10000 results'); seen.push([f, t]); return []; };
+  r = await scanLogs(vague, 0, 999, { range: 2000 });
+  ok(r.done && r.range === 250 && r.scannedTo === 999, 'an unnamed cap is found by halving (1000 → 500 → 250)');
+
+  seen = [];
+  r = await scanLogs(rpc(200, seen), 0, 99_999, { range: 200, maxCalls: 10 });
+  ok(!r.done && r.scannedTo === 1999 && seen.length === 10, 'a long gap is read in part: the cursor stops where reading stopped');
+  const r2 = await scanLogs(rpc(200, seen), r.scannedTo + 1, 99_999, { range: r.range, maxCalls: 10 });
+  ok(r2.scannedTo === 3999 && seen[10][0] === 2000, 'and the next pass resumes at the next block');
+
+  let threw = false;
+  try { await scanLogs(async () => { throw new Error('rpc down'); }, 0, 500, { range: 8 }); } catch { threw = true; }
+  ok(threw, 'an rpc that refuses even the smallest window is an error, not an empty answer');
+  r = await scanLogs(rpc(200, []), 50, 49, {});
+  ok(r.done && r.scannedTo === 49 && r.logs.length === 0, 'nothing to read → nothing asked');
+  ok(DEFAULT_LOG_RANGE === 2000, 'default window');
+  const cfg = { threshold: 2, stateFile: './s.json', chains: [{ chainId: 1, rpc: 'http://a', bridge: '0x000000000000000000000000000000000000dEaD', maxLogRange: 0 }, { chainId: 2, rpc: 'http://b', bridge: '0x000000000000000000000000000000000000dEaD', maxLogRange: 200 }] };
+  ok(_vc(cfg).length === 1 && /maxLogRange/.test(_vc(cfg)[0]), 'maxLogRange must be a positive integer');
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

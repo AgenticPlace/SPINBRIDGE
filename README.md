@@ -22,14 +22,14 @@ deliver(Message, sigs) on B: peer ✓ route ✓ replay ✓ quorum ✓ ──▶ 
 * **No upgrade path, no arbitrary calls, no standing approvals, no zero-default trust.** Attester
   rotation bumps an epoch that voids outstanding signatures without orphaning undelivered messages.
 
-Status: **finished locally, never deployed.** `bash scripts/release-gate.sh` is green, 16/16 (`docs/GATE-REPORT.md`):
-- 52 forge tests (3 fuzz properties × 512 runs), and 14 more for the Create3d token path;
+Status: **finished locally, never deployed.** `bash scripts/release-gate.sh` is green, 17/17 (`docs/GATE-REPORT.md`):
+- 61 forge tests (4 fuzz properties), and 14 more for the Create3d token path;
 - Slither: 0 High, 2 Medium triaged;
-- 61 relayer self-tests, and 7 anvil tests of deliveries that land;
+- 71 relayer self-tests, and 7 anvil tests of deliveries that land;
 - SDK: 63 JS + 19 Python;
 - the 34-assertion two-chain e2e for both asset families, and the 32-assertion token e2e;
 - no private key written in the repository (`scripts/no-keys.mjs`);
-- the 27 tests of `modules/pontifex`;
+- the 27 tests of `modules/pontifex` and the 70 of `modules/uniswap/hook`;
 - a **testnet rehearsal on forks of Sepolia, Base Sepolia and Arc testnet**: the same addresses on all three, the full
   e2e, and a Sepolia → Arc delivery.
 
@@ -48,6 +48,9 @@ contracts/          Foundry (solc 0.8.24, evm london, OZ 5.0.2)
   script/DeploySpinBridge.s.sol      the bridge's signing path: predict → deploy-if-missing → wire → deployments/<chainId>.json
   script/DeployToken.s.sol           a token family through Create3d (shanghai profile) → deployments/<chainId>.<symbol>.json
   src/token/SpinXERC20Create3dFactory.sol · create3d/ · artifacts/create3d/   the Create3d token path (docs/TOKEN_DEPLOY.md)
+modules/uniswap/    The Uniswap work from the Drawbridge: hook/ is a v4 fee hook (a recognised holding pays 618 pips, everyone
+                    else 1618) with its router, 70 tests and a Unichain Sepolia deployment record; swappai/ is PAI in and
+                    out through Uniswap v3. Standalone, not wired to SpinBridge.sol. Not audited.
 modules/pontifex/   Pontifex v1.1.1: the earlier Latin-named xERC20 layer (Pons, Custodia, Pontifex, adapters, Troll, Aerarium).
                     A self-contained Foundry project (solc 0.8.26, cancun, OZ 5.6.1), not wired to SpinBridge.sol. Not audited.
 relayer/            attester + relayer (Node, ethers v6 vendored/npm; dry-run default; keys via env only, or none: the node signs; pure logic + selftest)

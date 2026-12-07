@@ -36,6 +36,37 @@ that refill linearly over 24 h. Owner-set, issuer-controlled, and independent of
    by the lockbox* — a fee-on-transfer canonical would strand value. **Fixed** (caught by
    `test_sendCanonical_feeOnTransferCanonical_creditsDelta`): burn the xERC20 delta.
 
+## The owner cannot be made to compromise the bridge for ever
+
+Every owner power that could mint or misroute value can be given up, one way, with `SpinBridge.renounce(powers)`.
+`renounced()` shows what is gone; bits are only added, and they survive a change of owner.
+
+| Power | Bit | What giving it up ends | What stays |
+|---|---|---|---|
+| `POWER_ATTESTERS` | 1 | `setAttesters`: the set and threshold are fixed for good | — |
+| `POWER_PEERS` | 2 | trusting a new bridge, or repointing a leg | `setPeer(chain, 0)` closes a leg |
+| `POWER_ROUTES` | 4 | mapping a token to a new remote token | `setRoute(token, chain, 0)` closes a route |
+| `POWER_LOCKBOXES` | 8 | registering a lockbox | `setLockbox(token, 0)` removes one |
+| `POWER_GUARDIAN` | 16 | appointing, replacing or removing the guardian | the guardian in office keeps `pause` |
+
+`pause` (owner or guardian) and `unpause` (owner) are not powers: they stop and restart the bridge and cannot move
+value. `renounceOwnership()` gives up all five and the restart with them.
+
+The token issuer has the matching step: `SpinXERC20.renounceLimitRaises()` ends, for good, raising any bridge's
+limit and admitting a new bridge. Lowering always works, so a bridge can still be cut off.
+
+Read before giving up `POWER_ATTESTERS`: a compromised attester can then never be rotated out. The answers left are
+the pause and the issuer lowering this bridge's limits. Give it up only when the set is one you would keep for good.
+
+Tests: `contracts/test/SpinBridge.powers.t.sol` (9, one fuzz property).
+
+## The heaviest delivery
+
+32 attesters, all 32 signatures, a recipient that has never held the token, the bridge's first use of its limit:
+**268,014 execution gas** (`test_gas_heaviestDelivery_32of32`; the test fails above 400,000). The transaction also
+pays for about 5 kB of calldata. The relayer never sends a fixed figure: it estimates each delivery and adds 25 %.
+A chain may charge more for the same call (Hedera's first credit to a new account does): measure there first.
+
 ## Residual risks and operating requirements
 
 * **Attester opsec is the perimeter.** Independent operators, hardware keys, no shared hosting;
