@@ -4,6 +4,9 @@
 > local anvil chains. The signing path (`forge script`) is the same one you would use on the rail; the
 > Node tool only predicts and probes.
 
+> **Tokens through Create3d** (an address that does not depend on the build, the name or the owner) are a
+> second path with its own script, tool and profile: [TOKEN_DEPLOY.md](TOKEN_DEPLOY.md).
+
 ## Toolchain
 
 * Foundry (`forge`/`anvil`/`cast`; verified with forge 0.3.0), Node ≥ 20, solc 0.8.24 (forge fetches it).

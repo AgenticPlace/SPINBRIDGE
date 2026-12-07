@@ -53,6 +53,13 @@ docs/               ARCHITECTURE · SECURITY · DEPLOY · RELAYER · INTEGRATION
 .github/workflows/  ci.yml — forge (london + gascheck) · relayer + JS SDK selftests (node 20/22) · Python SDK · two-anvil e2e for both asset families
 ```
 
+## Tokens through Create3d
+
+A second way to deploy a token family: `contracts/script/DeployToken.s.sol` through the included Create3d
+factory, so the token's address depends on the deployer, the salt tag, the symbol and the decimals, and not
+on the build, the name or the owner. `node deploy/token-deploy.mjs` predicts and checks it without signing.
+It needs PUSH0, so it does not replace the `london` CREATE2 path. See [`docs/TOKEN_DEPLOY.md`](docs/TOKEN_DEPLOY.md).
+
 ## Quickstart
 
 ```bash

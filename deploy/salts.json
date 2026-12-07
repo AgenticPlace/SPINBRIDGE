@@ -1,5 +1,5 @@
 {
-  "$comment": "SPINBRIDGE CREATE2 salt registry. All salts derive from SALT_TAG exactly as script/DeploySpinBridge.s.sol does: keccak256(abi.encodePacked(SALT_TAG, suffix)). The token salt is additionally namespaced by (deployer, symbol) inside SpinXERC20Factory. Change SALT_TAG only for a NEW address family \u2014 never reuse a tag with different constructor inputs.",
+  "$comment": "SPINBRIDGE CREATE2 salt registry. All salts derive from SALT_TAG exactly as script/DeploySpinBridge.s.sol does: keccak256(abi.encodePacked(SALT_TAG, suffix)). The token salt is additionally namespaced by (deployer, symbol) inside SpinXERC20Factory. Change SALT_TAG only for a NEW address family — never reuse a tag with different constructor inputs.",
   "saltTag": "spinbridge.v1",
   "suffixes": {
     "factory": ".factory",
@@ -21,5 +21,18 @@
       "decimals": 12
     },
     "$comment": "families share saltTag spinbridge.v1 (one factory, one bridge per chain); token salt = keccak256(deployer, saltTag+\".token\", symbol) inside the factory; lockbox salt = keccak256(saltTag+\".lockbox\", token, canonical)"
+  },
+  "create3d": {
+    "$comment": "The Create3d token path (contracts/script/DeployToken.s.sol, deploy/token-deploy.mjs). Salts derive from SALT_TAG the same way: keccak256(abi.encodePacked(SALT_TAG, suffix)), then Create3d namespaces each by its caller. Token: Create3d.addressOf(factory, keccak256(abi.encode(keccak256('spinbridge.create3d.token'), deployer, salt('.token'), keccak256(symbol), decimals))). Lockbox: Create3d.addressOf(factory, keccak256(abi.encode(keccak256('spinbridge.create3d.lockbox'), salt('.lockbox'), token, canonical))).",
+    "factory": "0xa5A2581d564248801cc5e06DbB764c99c170320A",
+    "factorySalt": "keccak256('deltaverse.create3d.v1') through 0x4e59b44847b379578588920cA78FbF26c0B4956C",
+    "runtimeCodeHash": "0xf037271d4209e2a2207589c8f7029da6ef29a4c7f833190d4d936e91d3f663a7",
+    "suffixes": {
+      "tokenFactory": ".create3d-factory",
+      "token": ".token",
+      "lockbox": ".lockbox",
+      "mockCanonical": ".mock-canonical",
+      "mockWar": ".mock-war"
+    }
   }
 }
