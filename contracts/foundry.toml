@@ -23,10 +23,21 @@ remappings = [
   "@openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/",
   "forge-std/=lib/forge-std/src/",
 ]
-fs_permissions = [{ access = "read-write", path = "./deployments" }]
+fs_permissions = [{ access = "read-write", path = "./deployments" }, { access = "read", path = "./artifacts" }]
 
 [profile.gascheck]
 evm_version = "cancun"
+
+# The Create3d token path (src/token/SpinXERC20Create3dFactory.sol, script/DeployToken.s.sol, test-create3d/).
+# The canonical Create3d factory's bytecode uses PUSH0, so nothing that calls it can run on a london EVM:
+# this profile is shanghai, with its own out/ and cache/ so the london artifacts in out/ (the ones the
+# CREATE2 rail's addresses are computed from) are never overwritten. A Create3d address does not depend
+# on the build, so the profile changes no address.
+[profile.create3d]
+evm_version = "shanghai"
+test        = "test-create3d"
+out         = "out-create3d"
+cache_path  = "cache-create3d"
 
 [fuzz]
 runs = 512

@@ -1,0 +1,13 @@
+cache/
+out/
+broadcast/*/*/
+lib/
+node_modules/
+.env
+!.env.example
+*.bin
+package*.json
+.DS_Store
+*.log
+# the release tarball this folder was extracted from: a local backup, not published
+*.tar.gz

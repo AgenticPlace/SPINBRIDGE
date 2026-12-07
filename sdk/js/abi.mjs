@@ -2,17 +2,16 @@
 // The single source of truth for the JS side (scripts/e2e.mjs and the SDK import from here);
 // sdk/vectors.json pins the selectors/topics so the Python SDK (no keccak in stdlib) cannot drift.
 export const MESSAGE_TUPLE =
-  '(uint256 srcChainId,address srcBridge,uint256 dstChainId,address dstBridge,address srcToken,address dstToken,address sender,address recipient,uint256 amount,uint256 nonce)';
+  '(uint256 srcChainId,address srcBridge,uint256 dstChainId,address dstBridge,address srcToken,address dstToken,address sender,address recipient,uint256 amount,uint256 nonce,bytes32 payloadHash)';
 
 export const BRIDGE_ABI = [
   `function send(address token, uint256 amount, uint256 dstChainId, address recipient) returns (bytes32)`,
   `function sendCanonical(address xToken, uint256 amount, uint256 dstChainId, address recipient) returns (bytes32)`,
+  `function sendWithPayload(address token, uint256 amount, uint256 dstChainId, address recipient, bytes32 payloadHash) returns (bytes32)`,
+  `function sendCanonicalWithPayload(address xToken, uint256 amount, uint256 dstChainId, address recipient, bytes32 payloadHash) returns (bytes32)`,
   `function deliver(${MESSAGE_TUPLE} m, bytes[] sigs)`,
   `function hashMessage(${MESSAGE_TUPLE} m, uint64 epoch) view returns (bytes32)`,
   'function opIdOf(uint256 srcChainId, address srcBridge, uint256 nonce) pure returns (bytes32)',
-  'function quoteFee(uint256 amount) view returns (uint256)',
-  'function feeBps() view returns (uint16)',
-  'function FEE_COLLECTOR() view returns (address)',
   'function delivered(bytes32) view returns (bool)',
   'function outboundNonce() view returns (uint256)',
   'function attesterEpoch() view returns (uint64)',
@@ -32,7 +31,7 @@ export const BRIDGE_ABI = [
   'error AlreadyDelivered()', 'error InsufficientSignatures()', 'error TooManySignatures()', 'error InvalidSignature()',
   'error SignersNotAscending()', 'error NotAttester(address signer)', 'error UnknownPeer()', 'error UnknownRoute()',
   'error WrongDestinationChain()', 'error WrongDestinationBridge()', 'error ZeroAmount()', 'error ZeroAddress()',
-  'error NoLockbox()', 'error FeeTooHigh()', 'error NoFeeCollector()', 'error NotGuardian()', 'error SelfPeer()',
+  'error NoLockbox()', 'error NotGuardian()', 'error SelfPeer()',
   'error LockboxMismatch()', 'error IXERC20_NotHighEnoughLimits()', 'error EnforcedPause()',
 ];
 

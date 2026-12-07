@@ -13,10 +13,6 @@ command -v anvil >/dev/null || { echo "anvil not found (foundry)"; exit 1; }
 command -v forge >/dev/null || { echo "forge not found (foundry)"; exit 1; }
 command -v node  >/dev/null || { echo "node not found"; exit 1; }
 
-# anvil default accounts: 0 deployer/owner, 1 alice, 2 bob, 3 relayer, 5/6/7 attesters
-K0=0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80
-ALICE=0x70997970C51812dc3A010C7d01b50e0d17dc79C8
-A5=0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc; A6=0x976EA74026E726554dB657fA54763abd0C3a0aa9; A7=0x14dC79964da2C08b23698B3D3cc7Ca32193d9955
 
 pids=()
 cleanup() { for p in "${pids[@]:-}"; do kill "$p" 2>/dev/null || true; done; }
@@ -33,6 +29,11 @@ for rpc in "$RPC_A" "$RPC_B"; do
     sleep 0.2; done
 done
 
+# no key in this repository: anvil signs for its own accounts (scripts/anvil-accounts.sh)
+# accounts by index: 0 deployer/owner, 1 alice, 2 bob, 3 relayer, 5/6/7 attesters
+. "$HERE/anvil-accounts.sh"; anvil_accounts "$RPC_A"
+A0=${ACC[0]}; ALICE=${ACC[1]}; A5=${ACC[5]}; A6=${ACC[6]}; A7=${ACC[7]}
+
 cd "$ROOT/contracts"
 [ -e lib/forge-std/package.json ] || bash scripts/link-libs.sh
 rm -f "deployments/$CHAIN_A.json" "deployments/$CHAIN_B.json"
@@ -43,9 +44,9 @@ case "$ASSET" in
   *) echo "unknown ASSET=$ASSET (xsci|xwar)"; exit 1 ;;
 esac
 echo "▶ deploying on A (canonical chain: $ASSET mock canonical + lockbox, $TOKEN_DECIMALS dec)"
-PEER_CHAIN_IDS=$CHAIN_B CANONICAL=$CANON forge script script/DeploySpinBridge.s.sol --rpc-url "$RPC_A" --private-key $K0 --broadcast -q 2>&1 | grep -E '\(deployed\)|\(live\)|canonical|wAR|wired|wrote|Error|revert' || true
+PEER_CHAIN_IDS=$CHAIN_B CANONICAL=$CANON forge script script/DeploySpinBridge.s.sol --rpc-url "$RPC_A" --unlocked --sender $A0 --slow --broadcast -q 2>&1 | grep -E '\(deployed\)|\(live\)|canonical|wAR|wired|wrote|Error|revert' || true
 echo "▶ deploying on B (remote chain)"
-PEER_CHAIN_IDS=$CHAIN_A CANONICAL=none        forge script script/DeploySpinBridge.s.sol --rpc-url "$RPC_B" --private-key $K0 --broadcast -q 2>&1 | grep -E '\(deployed\)|\(live\)|wired|wrote|Error|revert' || true
+PEER_CHAIN_IDS=$CHAIN_A CANONICAL=none        forge script script/DeploySpinBridge.s.sol --rpc-url "$RPC_B" --unlocked --sender $A0 --slow --broadcast -q 2>&1 | grep -E '\(deployed\)|\(live\)|wired|wrote|Error|revert' || true
 
 mkdir -p "$WORK/deployments-$ASSET" && cp "deployments/$CHAIN_A.json" "deployments/$CHAIN_B.json" "$WORK/deployments-$ASSET/"
 
@@ -55,8 +56,9 @@ RPC_A=$RPC_A RPC_B=$RPC_B CHAIN_A=$CHAIN_A CHAIN_B=$CHAIN_B node scripts/e2e.mjs
 
 echo "▶ SDK live tests (JS, then Python if pytest is available)"
 RPC_A=$RPC_A RPC_B=$RPC_B CHAIN_A=$CHAIN_A CHAIN_B=$CHAIN_B node sdk/js/sdk.test.mjs
-if python3 -c "import pytest, httpx" 2>/dev/null; then
-  SPINBRIDGE_E2E=1 RPC_A=$RPC_A RPC_B=$RPC_B CHAIN_A=$CHAIN_A CHAIN_B=$CHAIN_B python3 -m pytest sdk/python -q
+PY="${PYTHON:-python3}"
+if "$PY" -c "import pytest, httpx" 2>/dev/null; then
+  SPINBRIDGE_E2E=1 RPC_A=$RPC_A RPC_B=$RPC_B CHAIN_A=$CHAIN_A CHAIN_B=$CHAIN_B "$PY" -m pytest sdk/python -q
 else
   echo "(python pytest/httpx not available — skipping Python SDK live test)"
 fi

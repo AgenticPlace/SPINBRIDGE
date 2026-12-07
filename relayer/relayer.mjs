@@ -16,6 +16,8 @@
  *   CONFIG=./config.json node relayer.mjs --live   # EXECUTE (needs env keys)
  *
  * Keys via env ONLY: SPINBRIDGE_ATTESTER_PKS (comma list) and SPINBRIDGE_RELAYER_PK. Never in config.
+ * Or no key at all in this process: SPINBRIDGE_ATTESTER_ACCOUNTS / SPINBRIDGE_RELAYER_ACCOUNT name addresses whose
+ * keys the node at each chain's rpc holds, and the node signs (local anvil runs work this way).
  * The pool is a plain JSON file so N independent attester processes can share it through any
  * transport (file sync, HTTP, a queue) — the relayer only needs (message, epoch, {signer: sig}).
  * Decision logic is the pure, unit-tested relay-logic.mjs.
@@ -23,9 +25,10 @@
 import { readFileSync, writeFileSync, existsSync, renameSync } from 'fs';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
-import { JsonRpcProvider, Wallet, Contract, getAddress, ZeroAddress } from './ethers.mjs';
+import { JsonRpcProvider, Wallet, Contract, getAddress, ZeroAddress, verifyTypedData } from './ethers.mjs';
+import { sendUntilMined } from './send.mjs';
 import {
-  TYPES, domainFor, typedValue, digest, opIdOf, normalizeMessage, messageToJson, planDeliver, validateConfig, nextCursor,
+  TYPES, domainFor, typedValue, digest, opIdOf, normalizeMessage, messageToJson, planDeliver, validateConfig, nextCursor, gasGate, scanLogs,
 } from './relay-logic.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -38,10 +41,10 @@ const ROLE = opt('--role', 'both');
 const CFG_PATH = resolve(process.env.CONFIG || opt('--config', resolve(HERE, 'config.json')));
 
 const BRIDGE_ABI = [
-  'event Sent(bytes32 indexed opId, uint256 indexed dstChainId, address indexed recipient, (uint256 srcChainId,address srcBridge,uint256 dstChainId,address dstBridge,address srcToken,address dstToken,address sender,address recipient,uint256 amount,uint256 nonce) message)',
+  'event Sent(bytes32 indexed opId, uint256 indexed dstChainId, address indexed recipient, (uint256 srcChainId,address srcBridge,uint256 dstChainId,address dstBridge,address srcToken,address dstToken,address sender,address recipient,uint256 amount,uint256 nonce,bytes32 payloadHash) message)',
   'event Delivered(bytes32 indexed opId, uint256 indexed srcChainId, address indexed recipient, address dstToken, uint256 amount)',
-  'function deliver((uint256 srcChainId,address srcBridge,uint256 dstChainId,address dstBridge,address srcToken,address dstToken,address sender,address recipient,uint256 amount,uint256 nonce) m, bytes[] sigs)',
-  'function hashMessage((uint256 srcChainId,address srcBridge,uint256 dstChainId,address dstBridge,address srcToken,address dstToken,address sender,address recipient,uint256 amount,uint256 nonce) m, uint64 epoch) view returns (bytes32)',
+  'function deliver((uint256 srcChainId,address srcBridge,uint256 dstChainId,address dstBridge,address srcToken,address dstToken,address sender,address recipient,uint256 amount,uint256 nonce,bytes32 payloadHash) m, bytes[] sigs)',
+  'function hashMessage((uint256 srcChainId,address srcBridge,uint256 dstChainId,address dstBridge,address srcToken,address dstToken,address sender,address recipient,uint256 amount,uint256 nonce,bytes32 payloadHash) m, uint64 epoch) view returns (bytes32)',
   'function delivered(bytes32) view returns (bool)',
   'function paused() view returns (bool)',
   'function peers(uint256) view returns (address)',
@@ -81,20 +84,37 @@ async function main() {
     const provider = new JsonRpcProvider(c.rpc, c.chainId, { staticNetwork: true, cacheTimeout: -1 }) // cacheTimeout -1: instamine chains (anvil) outrun ethers' 250ms perform cache;
     chains.set(c.chainId, { ...c, provider, bridge: new Contract(getAddress(c.bridge), BRIDGE_ABI, provider) });
   }
-  const attesterKeys = (process.env.SPINBRIDGE_ATTESTER_PKS || '').split(',').map((s) => s.trim()).filter(Boolean);
-  const attesters = attesterKeys.map((k) => new Wallet(k));
+  const list = (v) => (v || '').split(',').map((s) => s.trim()).filter(Boolean);
+  // An attester is {address, sign(dst, domain, types, value)}. Two ways to sign, never both needed:
+  //   SPINBRIDGE_ATTESTER_PKS       keys in this process's environment
+  //   SPINBRIDGE_ATTESTER_ACCOUNTS  addresses only: the node at the destination's rpc holds the key and signs
+  //                                 (eth_signTypedData_v4). The signature is checked here before it is pooled.
+  const attesters = [
+    ...list(process.env.SPINBRIDGE_ATTESTER_PKS).map((k) => { const w = new Wallet(k); return { address: w.address, sign: (_dst, d, t, v) => w.signTypedData(d, t, v) }; }),
+    ...list(process.env.SPINBRIDGE_ATTESTER_ACCOUNTS).map((a) => {
+      const address = getAddress(a);
+      return { address, sign: async (dst, d, t, v) => {
+        const sig = await (await dst.provider.getSigner(address)).signTypedData(d, t, v);
+        if (verifyTypedData(d, t, v, sig) !== address) throw new Error(`the node on ${dst.chainId} did not sign as ${address}`);
+        return sig;
+      } };
+    }),
+  ];
+  // The relayer: SPINBRIDGE_RELAYER_PK (a key here) or SPINBRIDGE_RELAYER_ACCOUNT (the node signs, eth_sendTransaction).
   const relayerKey = process.env.SPINBRIDGE_RELAYER_PK;
+  const relayerAccount = process.env.SPINBRIDGE_RELAYER_ACCOUNT ? getAddress(process.env.SPINBRIDGE_RELAYER_ACCOUNT) : null;
+  const relayerSigner = relayerKey ? (dst) => new Wallet(relayerKey, dst.provider) : relayerAccount ? (dst) => dst.provider.getSigner(relayerAccount) : null;
   const doAttest = ROLE === 'attester' || ROLE === 'both';
   const doRelay = ROLE === 'relayer' || ROLE === 'both';
 
-  log(`SPINBRIDGE relayer role=${ROLE} mode=${LIVE ? 'LIVE' : 'DRY-RUN'} chains=${[...chains.keys()].join(',')} threshold=${cfg.threshold} attesterKeys=${attesters.length}`);
-  if (doAttest && attesters.length === 0) log('WARN: attester role with no SPINBRIDGE_ATTESTER_PKS — will only observe');
-  if (doRelay && LIVE && !relayerKey) throw new Error('--live relayer needs SPINBRIDGE_RELAYER_PK');
+  log(`SPINBRIDGE relayer role=${ROLE} mode=${LIVE ? 'LIVE' : 'DRY-RUN'} chains=${[...chains.keys()].join(',')} threshold=${cfg.threshold} attesters=${attesters.length}`);
+  if (doAttest && attesters.length === 0) log('WARN: attester role with no SPINBRIDGE_ATTESTER_PKS or SPINBRIDGE_ATTESTER_ACCOUNTS — will only observe');
+  if (doRelay && LIVE && !relayerSigner) throw new Error('--live relayer needs SPINBRIDGE_RELAYER_PK or SPINBRIDGE_RELAYER_ACCOUNT');
 
   for (;;) {
     try {
       if (doAttest) await attestPass(cfg, st, chains, attesters);
-      if (doRelay) await relayPass(cfg, st, chains, relayerKey);
+      if (doRelay) await relayPass(cfg, st, chains, relayerSigner);
       saveState(cfg, st);
     } catch (e) {
       log('pass error:', e.message || e);
@@ -114,12 +134,19 @@ async function attestPass(cfg, st, chains, attesters) {
     const last = st.cursors[src.chainId] ?? ((src.fromBlock ?? 0) - 1);
     const cur = nextCursor(last, head, cfg.confirmations);
     if (!cur.hasWork) continue;
-    const logs = await src.bridge.queryFilter(src.bridge.filters.Sent(), cur.from, cur.to);
+    // in windows the rpc will answer (FINDINGS: public endpoints cap eth_getLogs); the window that works is kept
+    const scan = await scanLogs((f, t) => src.bridge.queryFilter(src.bridge.filters.Sent(), f, t), cur.from, cur.to, {
+      range: src.logRange ?? src.maxLogRange,
+      onShrink: (r, why) => log(`getLogs on ${src.chainId}: window refused (${why}); now ${r} blocks`),
+    });
+    src.logRange = scan.range;
+    if (!scan.done) log(`getLogs on ${src.chainId}: caught up to block ${scan.scannedTo} of ${cur.to}; the rest next pass`);
+    const logs = scan.logs;
     for (const ev of logs) {
       const raw = ev.args.message;
       const m = normalizeMessage({
         srcChainId: raw[0], srcBridge: raw[1], dstChainId: raw[2], dstBridge: raw[3], srcToken: raw[4],
-        dstToken: raw[5], sender: raw[6], recipient: raw[7], amount: raw[8], nonce: raw[9],
+        dstToken: raw[5], sender: raw[6], recipient: raw[7], amount: raw[8], nonce: raw[9], payloadHash: raw[10],
       });
       const opId = opIdOf(m.srcChainId, m.srcBridge, m.nonce);
       if (opId !== ev.args.opId) { log(`!! opId mismatch for event ${ev.transactionHash} — skipping`); continue; }
@@ -128,7 +155,7 @@ async function attestPass(cfg, st, chains, attesters) {
         st.attestations[opId] = { message: messageToJson(m), srcTx: ev.transactionHash, srcChainId: Number(m.srcChainId), dstChainId: Number(m.dstChainId), epoch: null, sigs: {} };
       }
     }
-    st.cursors[src.chainId] = cur.to;
+    st.cursors[src.chainId] = scan.scannedTo;
   }
   // 2. (re)attest every pooled, undelivered message under the destination's CURRENT epoch
   const epochByChain = new Map();
@@ -157,14 +184,19 @@ async function attestPass(cfg, st, chains, attesters) {
     for (const w of need) {
       const isA = await dst.bridge.isAttester(w.address);
       if (!isA) { log(`  ${w.address.slice(0, 10)} is not an attester on ${m.dstChainId} (epoch ${epoch}) — not signing ${opId.slice(0, 10)}`); continue; }
-      pool.sigs[w.address] = await w.signTypedData(domain, TYPES, value);
+      pool.sigs[w.address] = await w.sign(dst, domain, TYPES, value);
       log(`attested ${opId.slice(0, 10)} ${m.srcChainId}->${m.dstChainId} amount=${m.amount} epoch=${epoch} by ${w.address.slice(0, 10)} (${Object.keys(pool.sigs).length}/${cfg.threshold})`);
     }
   }
 }
 
 /** RELAYER: deliver every pooled opId that has a quorum under the destination's current epoch. */
-async function relayPass(cfg, st, chains, relayerKey) {
+async function relayPass(cfg, st, chains, relayerSigner) {
+  const petrol = cfg.petrolstation ? await petrolLatest(cfg.petrolstation) : null;
+  if (cfg.petrolstation) {
+    if (!petrol) log(`petrolstation unreachable (${cfg.petrolstation}): delivering without gas data this pass`);
+    else log('gas ' + cfg.chains.map((c) => { const g = gasGate(petrol, c.chainId, c.maxGasGwei); return `${c.chainId}:${g.gasGwei ?? '?'}gwei/${g.blockTimeS ?? '?'}s${c.maxGasGwei !== undefined ? `≤${c.maxGasGwei}` : ''}`; }).join(' '));
+  }
   for (const [opId, pool] of Object.entries(st.attestations)) {
     if (st.delivered[opId]) continue;
     const dst = chains.get(pool.dstChainId);
@@ -181,7 +213,7 @@ async function relayPass(cfg, st, chains, relayerKey) {
       attesters: new Set(attesterList.map(getAddress)), mintCurrentLimit,
     });
     if (plan.act === 'skip') {
-      if (plan.reason === 'already-delivered') { st.delivered[opId] = { at: 'seen' }; }
+      if (plan.reason === 'already-delivered') { st.delivered[opId] = { at: 'seen' }; if (st.pending) delete st.pending[opId]; }
       log(`${plan.act} ${opId.slice(0, 10)}: ${plan.reason}`);
       continue;
     }
@@ -193,13 +225,38 @@ async function relayPass(cfg, st, chains, relayerKey) {
       log(`preflight FAILED ${opId.slice(0, 10)}: ${e.shortMessage || e.message}`);
       continue;
     }
+    const capOf = (cfg.chains.find((c) => c.chainId === dst.chainId) || {}).maxGasGwei;
+    const gas = gasGate(petrol, dst.chainId, capOf);
+    if (gas.act === 'wait') { log(`wait ${opId.slice(0, 10)}: ${gas.reason} on ${dst.chainId} (petrolstation)`); continue; }
     if (!LIVE) { log(`DRY-RUN would deliver ${opId.slice(0, 10)} on ${dst.chainId} with ${plan.sigs.length} sigs [${plan.signers.map((s) => s.slice(0, 8)).join(',')}]`); continue; }
-    const signer = new Wallet(relayerKey, dst.provider);
-    const tx = await dst.bridge.connect(signer).deliver(plan.message, plan.sigs);
-    const rc = await tx.wait();
-    st.delivered[opId] = { chainId: dst.chainId, tx: rc.hash, block: rc.blockNumber };
-    log(`DELIVERED ${opId.slice(0, 10)} on ${dst.chainId} tx=${rc.hash}`);
+    const signer = await relayerSigner(dst);
+    // a delivery that lands: replaced at +15% while not mined (never past maxGasGwei); one left pending resumes next pass
+    st.pending = st.pending || {};
+    const data = dst.bridge.interface.encodeFunctionData('deliver', [plan.message, plan.sigs]);
+    const r = await sendUntilMined(signer, { to: dst.bridge.target, data }, {
+      blockTimeS: gas.blockTimeS, maxGasGwei: capOf, resume: st.pending[opId], log: (m) => log(`  ${opId.slice(0, 10)}: ${m}`),
+    });
+    if (r.mined) {
+      delete st.pending[opId];
+      if (r.status !== 1) { log(`delivery REVERTED ${opId.slice(0, 10)} on ${dst.chainId} tx=${r.hash}`); continue; }
+      st.delivered[opId] = { chainId: dst.chainId, tx: r.hash, block: r.blockNumber, replacements: r.replacements };
+      log(`DELIVERED ${opId.slice(0, 10)} on ${dst.chainId} tx=${r.hash}${r.replacements ? ` after ${r.replacements} replacement(s)` : ''}`);
+    } else if (r.consumed) {
+      delete st.pending[opId];
+      log(`nonce consumed elsewhere for ${opId.slice(0, 10)}: re-checking next pass`);
+    } else {
+      st.pending[opId] = r.pending;
+      log(`PENDING ${opId.slice(0, 10)} on ${dst.chainId}: nonce ${r.pending.nonce}, ${r.pending.hashes.length} version(s) — resumes next pass`);
+    }
   }
+}
+
+/** The petrolstation's latest.json, or null (never throws: missing gas data never stops the relayer). */
+async function petrolLatest(url) {
+  try {
+    const r = await fetch(url, { signal: AbortSignal.timeout(5000) });
+    return r.ok ? await r.json() : null;
+  } catch { return null; }
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });

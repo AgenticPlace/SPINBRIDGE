@@ -7,7 +7,8 @@
   "scripts": {
     "selftest": "node selftest.mjs",
     "start": "node relayer.mjs",
-    "once": "node relayer.mjs --once"
+    "once": "node relayer.mjs --once",
+    "anvil-test": "node send.anvil.mjs"
   },
   "license": "MIT",
   "devDependencies": {

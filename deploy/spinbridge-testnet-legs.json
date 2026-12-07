@@ -1,0 +1,161 @@
+{
+  "name": "SPINBRIDGE testnets",
+  "description": "The testnet rail: Sepolia (canonical, with a mock SCIEN·TIFIC-shaped asset in a lockbox), Base Sepolia, Arbitrum Sepolia and Arc testnet (Circle's chain, where USDC is the gas coin). Nick's CREATE2 factory is on all four. Rehearsed on forks by scripts/rehearse-testnet.sh. Arc testnet blocklists 0x70997970C51812dc3A010C7d01b50e0d17dc79C8 (anvil #1): never an operator key there.",
+  "saltTag": "spinbridge.testnet.v1",
+  "assets": {
+    "xsci": {
+      "tokenName": "SPIN xSCI",
+      "tokenSymbol": "xSCI",
+      "decimals": 18,
+      "mintLimit": "1000000000000000000000",
+      "burnLimit": "1000000000000000000000",
+      "canonical": {
+        "symbol": "SCIENTIFIC (testnet mock)",
+        "address": null,
+        "deploy": "deploy-mock",
+        "chainId": 11155111,
+        "decimals": 18
+      },
+      "legs": [
+        11155111,
+        84532,
+        421614,
+        5042002,
+        296
+      ],
+      "status": "not-deployed"
+    },
+    "xwar": {
+      "tokenName": "SPIN xwAR",
+      "tokenSymbol": "xwAR",
+      "decimals": 12,
+      "mintLimit": "1000000000000000",
+      "burnLimit": "1000000000000000",
+      "canonical": {
+        "symbol": "wAR (testnet mock)",
+        "address": null,
+        "deploy": "deploy-mock-war",
+        "chainId": 11155111,
+        "decimals": 12
+      },
+      "legs": [
+        11155111,
+        84532,
+        421614,
+        5042002
+      ],
+      "status": "not-deployed"
+    }
+  },
+  "legs": [
+    {
+      "chainId": 11155111,
+      "name": "Sepolia",
+      "role": "canonical (lockbox, mock asset)",
+      "rpc": [
+        "https://ethereum-sepolia-rpc.publicnode.com"
+      ],
+      "status": "not-deployed",
+      "lastProbe": "https://ethereum-sepolia-rpc.publicnode.com: ok",
+      "predicted": {
+        "xsci": {
+          "factory": "0x1Ff191AEE9b8B791A3789105Bd6262f88309d56D",
+          "token": "0xf0974260A9d159dBb857dc8b16571bffa5E221a0",
+          "bridge": null,
+          "lockbox": null
+        }
+      }
+    },
+    {
+      "chainId": 84532,
+      "name": "Base Sepolia",
+      "role": "remote",
+      "rpc": [
+        "https://base-sepolia-rpc.publicnode.com"
+      ],
+      "status": "not-deployed",
+      "lastProbe": "https://base-sepolia-rpc.publicnode.com: ok",
+      "predicted": {
+        "xsci": {
+          "factory": "0x1Ff191AEE9b8B791A3789105Bd6262f88309d56D",
+          "token": "0xf0974260A9d159dBb857dc8b16571bffa5E221a0",
+          "bridge": null,
+          "lockbox": null
+        }
+      }
+    },
+    {
+      "chainId": 421614,
+      "name": "Arbitrum Sepolia",
+      "role": "remote",
+      "rpc": [
+        "https://arbitrum-sepolia-rpc.publicnode.com"
+      ],
+      "status": "not-deployed",
+      "lastProbe": "https://arbitrum-sepolia-rpc.publicnode.com: ok",
+      "predicted": {
+        "xsci": {
+          "factory": "0x1Ff191AEE9b8B791A3789105Bd6262f88309d56D",
+          "token": "0xf0974260A9d159dBb857dc8b16571bffa5E221a0",
+          "bridge": null,
+          "lockbox": null
+        }
+      }
+    },
+    {
+      "chainId": 5042002,
+      "name": "Arc Testnet",
+      "role": "remote (USDC gas)",
+      "rpc": [
+        "https://rpc.testnet.arc.io"
+      ],
+      "status": "not-deployed",
+      "lastProbe": "https://rpc.testnet.arc.io: ok",
+      "predicted": {
+        "xsci": {
+          "factory": "0x1Ff191AEE9b8B791A3789105Bd6262f88309d56D",
+          "token": "0xf0974260A9d159dBb857dc8b16571bffa5E221a0",
+          "bridge": null,
+          "lockbox": null
+        }
+      }
+    },
+    {
+      "chainId": 296,
+      "name": "Hedera Testnet",
+      "role": "remote (HBAR gas; see docs/HEDERA.md)",
+      "rpc": [
+        "https://testnet.hashio.io/api"
+      ],
+      "status": "not-deployed",
+      "lastProbe": "https://testnet.hashio.io/api: ok",
+      "predicted": {
+        "xsci": {
+          "factory": "0x1Ff191AEE9b8B791A3789105Bd6262f88309d56D",
+          "token": "0xf0974260A9d159dBb857dc8b16571bffa5E221a0",
+          "bridge": null,
+          "lockbox": null
+        }
+      }
+    }
+  ],
+  "predictedAddresses": {
+    "xsci": {
+      "saltTag": "spinbridge.testnet.v1",
+      "factory": "0x1Ff191AEE9b8B791A3789105Bd6262f88309d56D",
+      "token": "0xf0974260A9d159dBb857dc8b16571bffa5E221a0",
+      "bridge": null,
+      "lockbox": null,
+      "inputs": {
+        "owner": "0x10f7Ee226B16bea7f365Dc1eDEF159Fc1957D169",
+        "deployer": "0x10f7Ee226B16bea7f365Dc1eDEF159Fc1957D169",
+        "attesters": [],
+        "threshold": 0,
+        "tokenName": "SPIN xSCI",
+        "tokenSymbol": "xSCI",
+        "tokenDecimals": 18,
+        "canonical": null
+      }
+    }
+  }
+}

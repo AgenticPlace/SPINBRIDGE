@@ -1,0 +1,129 @@
+{
+  "abi": [
+    {
+      "type": "function",
+      "name": "addressOf",
+      "inputs": [
+        {
+          "name": "deployer",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "salt",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "",
+          "type": "address",
+          "internalType": "address"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "deploy",
+      "inputs": [
+        {
+          "name": "salt",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        },
+        {
+          "name": "creationCode",
+          "type": "bytes",
+          "internalType": "bytes"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "deployed",
+          "type": "address",
+          "internalType": "address"
+        }
+      ],
+      "stateMutability": "payable"
+    },
+    {
+      "type": "function",
+      "name": "isDeployed",
+      "inputs": [
+        {
+          "name": "deployer",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "salt",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "",
+          "type": "bool",
+          "internalType": "bool"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "event",
+      "name": "Deployed",
+      "inputs": [
+        {
+          "name": "deployer",
+          "type": "address",
+          "indexed": true,
+          "internalType": "address"
+        },
+        {
+          "name": "salt",
+          "type": "bytes32",
+          "indexed": true,
+          "internalType": "bytes32"
+        },
+        {
+          "name": "deployed",
+          "type": "address",
+          "indexed": false,
+          "internalType": "address"
+        }
+      ],
+      "anonymous": false
+    },
+    {
+      "type": "error",
+      "name": "AlreadyDeployed",
+      "inputs": [
+        {
+          "name": "at",
+          "type": "address",
+          "internalType": "address"
+        }
+      ]
+    },
+    {
+      "type": "error",
+      "name": "InitFailed",
+      "inputs": []
+    },
+    {
+      "type": "error",
+      "name": "ProxyFailed",
+      "inputs": []
+    }
+  ],
+  "bytecode": "0x608060405234801561000f575f80fd5b506104888061001d5f395ff3fe608060405260043610610033575f3560e01c80634d16a9fa14610037578063cdcb760a1461006b578063e99718d814610096575b5f80fd5b348015610042575f80fd5b50610056610051366004610399565b6100b5565b60405190151581526020015b60405180910390f35b61007e6100793660046103ce565b6100db565b6040516001600160a01b039091168152602001610062565b3480156100a1575f80fd5b5061007e6100b0366004610399565b610262565b5f6100c86100c38484610277565b6102bd565b6001600160a01b03163b15159392505050565b5f806100e73386610277565b90506100f2816102bd565b91506001600160a01b0382163b1561012c576040516329ab51bf60e01b81526001600160a01b038316600482015260240160405180910390fd5b6040805180820190915260108082526f67363d3d37363d34f03d5260086018f360801b602083019081525f91849183f590506001600160a01b0381166101855760405163bdfb5d5f60e01b815260040160405180910390fd5b5f816001600160a01b03163488886040516101a1929190610443565b5f6040518083038185875af1925050503d805f81146101db576040519150601f19603f3d011682016040523d82523d5f602084013e6101e0565b606091505b505090508015806101f957506001600160a01b0385163b155b1561021757604051639f8dcc9b60e01b815260040160405180910390fd5b6040516001600160a01b0386168152889033907ffa86dcef4390d6a0f7edde563410fc44e4c2d382b4c6699cce5ebc4071abcc959060200160405180910390a3505050509392505050565b5f6102706100c38484610277565b9392505050565b6040516bffffffffffffffffffffffff19606084901b166020820152603481018290525f9060540160405160208183030381529060405280519060200120905092915050565b604080518082018252601081526f67363d3d37363d34f03d5260086018f360801b60209182015281516001600160f81b03198183015230606090811b6bffffffffffffffffffffffff19908116602184015260358301959095527f21c35dbe1b344a2488cf3321d6ce542f8e9f305544ff09e4993a62319a497c1f60558084019190915284518084039091018152607583018552805190840120606b60f91b6095840152602560fa1b6096840152901b9093166097840152600160f81b60ab8401528151608c81850301815260ac909301909152815191012090565b5f80604083850312156103aa575f80fd5b82356001600160a01b03811681146103c0575f80fd5b946020939093013593505050565b5f805f604084860312156103e0575f80fd5b83359250602084013567ffffffffffffffff808211156103fe575f80fd5b818601915086601f830112610411575f80fd5b81358181111561041f575f80fd5b876020828501011115610430575f80fd5b6020830194508093505050509250925092565b818382375f910190815291905056fea2646970667358221220c1fb2f122270feac99606dae0f32c2c271dc114bba4aaa8a7debf141926fcc9564736f6c63430008180033",
+  "meta": {
+    "name": "Create3d",
+    "suite": "create3d",
+    "source": "foundry-out",
+    "compiler": "0.8.24+commit.e11b9ed9"
+  }
+}

@@ -22,17 +22,14 @@ REASONS = {
 
 @dataclass
 class QuoteMath:
-    fee: int
     net: int
-    fee_bps: int
     deliverable: bool
     reasons: list[str] = field(default_factory=list)
 
 
 def quote_math(r: dict[str, Any]) -> QuoteMath:
     amount = int(r.get("amount") or 0)
-    fee = int(r.get("fee") or 0)
-    net = amount - fee if amount > fee else 0
+    net = amount  # no bridge fee: the amount arrives whole (PHI is native coin, charged by SPINTRADE's route)
     reasons: list[str] = []
     if amount == 0:
         reasons.append(REASONS["ZERO_AMOUNT"])
@@ -57,7 +54,7 @@ def quote_math(r: dict[str, Any]) -> QuoteMath:
     if r.get("canonical") and is_zero(r.get("lockbox")):
         reasons.append(REASONS["NO_LOCKBOX"])
     uniq = list(dict.fromkeys(reasons))
-    return QuoteMath(fee=fee, net=net, fee_bps=int(r.get("feeBps") or 0), deliverable=not uniq, reasons=uniq)
+    return QuoteMath(net=net, deliverable=not uniq, reasons=uniq)
 
 
 def eta_seconds(*, src_confirmations: int = 0, src_block_time: int = 12, dst_block_time: int = 12, poll_seconds: int = 2) -> int:

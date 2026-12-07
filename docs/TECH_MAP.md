@@ -126,3 +126,20 @@ The original options for the record:
 - **Token-sovereign** → xERC20/ERC-7281 as the token layer, any messaging layer underneath.
 
 For SPINBRIDGE on Zilliqa specifically, Zilliqa 2.0's native UCCB is a shorter path than porting a foreign bridge.
+
+## 8. Non-EVM: a Stacks leg (2026-09-23)
+
+Designed, not built: [`STACKS_LEG.md`](STACKS_LEG.md). Clarity 6 can check the existing EVM attesters'
+EIP-712 signatures itself (`keccak256` + `secp256k1-recover?` + `secp256k1-decompress?`), so a Stacks leg
+needs a v2 `Message` that can name a principal, and no second trust root. Swaps on Stacks, including routes
+through Zest Stacks Swap, stay in SPINTRADE (`legs/stacks/contracts/spintrade-zest-route.clar`). The bridge
+only delivers.
+
+## 9. THRUSTgate v3: the in-house Stargate v2 fork (2026-10-16)
+
+Planned in `~/THRUSTCHAIN/thrustbridge` (github.com/THRUSTCHAIN/thrustbridge, private). It forks Stargate v2 for
+mainnet on its BUSL Change Date, 2027-02-01: the public-facing contracts are GPL-2.0-or-later, the server side is MIT.
+Messages travel over LayerZero v2 with ≥3 required DVNs. One of them is the THRUST DVN, whose signer set is the
+SPINBRIDGE attester set and whose daemon reuses `relayer/`. The xSCI/xwAR `SpinXERC20` families get a second,
+separately capped LayerZero lane. The full map is in that repo's `docs/map/`: ORGS, LICENSES, EXPLOITS (2021→2026),
+KNOWLEDGE, STARGATE-V2.

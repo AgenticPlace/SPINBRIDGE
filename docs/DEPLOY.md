@@ -4,6 +4,9 @@
 > local anvil chains. The signing path (`forge script`) is the same one you would use on the rail; the
 > Node tool only predicts and probes.
 
+> **Tokens through Create3d** (an address that does not depend on the build, the name or the owner) are a
+> second path with its own script, tool and profile: [TOKEN_DEPLOY.md](TOKEN_DEPLOY.md).
+
 ## Toolchain
 
 * Foundry (`forge`/`anvil`/`cast`; verified with forge 0.3.0), Node ≥ 20, solc 0.8.24 (forge fetches it).
@@ -61,7 +64,7 @@ Env inputs (identical on every chain for identical addresses):
 |---|---|---|
 | `SALT_TAG` | salt namespace | `spinbridge.v1` |
 | `OWNER` | bridge + token owner (Ownable2Step) | broadcaster |
-| `FEE_COLLECTOR` | immutable fee sink (bankon.eth in prod), 0 = no fee | 0 |
+| `OWNER_IS_EOA` | must be `1` when `OWNER` is another address with **no code on this chain**. Without it the script stops: a mistyped multisig address, or a multisig that exists on another chain only, cannot become the owner | unset |
 | `ATTESTERS` | comma list | required |
 | `THRESHOLD` | M of N | required |
 | `PEER_CHAIN_IDS` | comma list of remote chain ids to wire | none |
@@ -70,8 +73,10 @@ Env inputs (identical on every chain for identical addresses):
 | `CANONICAL` | `none` · `deploy-mock` (18-dec fixed-supply mock) · `deploy-mock-war` (12-dec mock) · `0x…` | `none` |
 | `MOCK_HOLDER` | who gets the mock's genesis supply | broadcaster |
 
-Per chain: `forge script script/DeploySpinBridge.s.sol --rpc-url <rpc> --private-key $PK --broadcast`
-(or `--ledger`). The script predicts each address, deploys only what is missing (idempotent), reverts on
+Per chain: `forge script script/DeploySpinBridge.s.sol --rpc-url <rpc> --ledger --sender <owner> --broadcast`
+(or `--account <keystore name>`). A key never goes on a command line. On a local anvil the node signs:
+`--unlocked --sender <account> --slow` (`scripts/anvil-accounts.sh`; without `--slow` the burst can reach
+anvil out of nonce order and hang). The script predicts each address, deploys only what is missing (idempotent), reverts on
 drift, wires `setLimits`/`setPeer`/`setRoute`/`setLockbox` when `OWNER == broadcaster`, and writes
 `contracts/deployments/<chainId>.json`.
 
@@ -83,16 +88,44 @@ artifacts + env inputs and probes each leg (RPC reachable, CREATE2 deployer pres
 addresses), writing statuses back. Last probe: all 9 legs reachable, deployer present everywhere,
 **all `not-deployed`**. Prediction was cross-checked against the forge script on anvil (identical).
 
+## Testnets (rehearsed; not deployed)
+
+`deploy/spinbridge-testnet-legs.json` holds the testnet rail. Nick's CREATE2 factory is on all four chains:
+
+| leg | role |
+|---|---|
+| Sepolia 11155111 | canonical, with a mock asset in the lockbox |
+| Base Sepolia 84532 | remote |
+| Arbitrum Sepolia 421614 | remote |
+| Arc testnet 5042002 | remote; Circle's chain, where USDC is the gas coin |
+
+```bash
+bash scripts/release-gate.sh                                                       # must be green first
+bash scripts/rehearse-testnet.sh                                                   # the launch, on forks of three of them
+node deploy/deploy-multichain.mjs --legs deploy/spinbridge-testnet-legs.json --plan [--key-env NAME]
+```
+
+**The rehearsal** runs the real `DeploySpinBridge` on forks of Sepolia, Base Sepolia and Arc testnet: the same
+factory, token and bridge on all three. It then runs the full e2e (34/34) on Sepolia ↔ Base Sepolia and delivers a
+Sepolia → Arc transfer with the real relayer.
+
+**`--plan`** probes each testnet and prints the owner's exact forge command per leg (`--ledger` by default; keys never
+in a command), the relayer config and the post-deploy steps. It signs nothing.
+
+**Arc testnet** blocklists `0x70997970C51812dc3A010C7d01b50e0d17dc79C8`, anvil's #1, so it must never be an
+operator key there.
+
 ## Going live (checklist — none of this has been done)
 
 1. Decide the canonical chain for SCIEN·TIFIC (default Ethereum) and the attester operators (≥ 5,
-   threshold ≥ 3), owner multisig, guardian key, fee collector (bankon.eth), per-chain daily limits.
+   threshold ≥ 3), owner multisig, guardian key, per-chain daily limits. (No fee collector: the bridge has no fee.)
 2. Run the script on the canonical chain with `CANONICAL=0x99999923fAb5D50Df0F3b2F89a49d18EC82Bea79`,
    then on each remote chain with `CANONICAL=none`, all with the same `PEER_CHAIN_IDS` set (every other
    leg) — or wire peers/routes afterwards as the owner.
 3. `node deploy/deploy-multichain.mjs` → every leg `live` at the same addresses.
 4. Owner: `transferOwnership(multisig)` on each bridge and token → multisig `acceptOwnership` (2-step).
 5. Start ≥ threshold attesters (`relayer.mjs --role attester`) and one or more relayers (`--role relayer
-   --live`) with keys in env only; keep the guardian hot.
+   --live`) with keys in env only, or with addresses only and a signer you run behind the rpc
+   ([RELAYER.md](RELAYER.md) §Signing without a key in the process); keep the guardian hot.
 6. Verify source on each explorer; record addresses in this file and in `spinbridge-legs.json`.
 7. Professional audit before opening limits above trivial amounts.

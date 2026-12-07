@@ -35,9 +35,44 @@ jobs:
       - run: FOUNDRY_PROFILE=gascheck forge build
       - run: forge fmt --check
       - run: forge test -vv
+      - name: Create3d token path (shanghai profile; the canonical Create3d uses PUSH0)
+        run: FOUNDRY_PROFILE=create3d forge test -vv
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install slither-analyzer
+      - name: slither (every High/Medium must be triaged in slither-triage.json)
+        run: python3 ../scripts/slither_gate.py
       - name: gas snapshot (informational — fuzz gas is nondeterministic)
         run: forge snapshot --diff
         continue-on-error: true
+
+  uniswap-hook:
+    name: modules/uniswap/hook forge test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults: { run: { working-directory: modules/uniswap/hook } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: ${{ env.FOUNDRY_VERSION }}
+      - run: ./fetch-deps.sh
+      - run: forge test
+      - run: bash export/export-abi.sh --check
+
+  pontifex:
+    name: modules/pontifex forge test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults: { run: { working-directory: modules/pontifex } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: ${{ env.FOUNDRY_VERSION }}
+      - run: bash scripts/link-libs.sh
+      - run: forge test
 
   relayer-and-sdk-js:
     name: relayer selftest + JS SDK selftest (node ${{ matrix.node }})
@@ -52,7 +87,10 @@ jobs:
           node-version: ${{ matrix.node }}
       - name: install ethers v6 for the relayer resolver (no vendored copy in CI)
         run: cd relayer && npm install
+      - name: no private key written in the repository
+        run: node scripts/no-keys.mjs
       - run: node relayer/selftest.mjs
+      - run: node deploy/token-selftest.mjs
       - run: test -f sdk/js/selftest.mjs && node sdk/js/selftest.mjs || echo "sdk/js not present yet"
 
   sdk-python:
@@ -93,6 +131,10 @@ jobs:
         run: bash scripts/e2e-anvil.sh
       - name: e2e (12-decimal xwAR asset family)
         run: ASSET=xwar bash scripts/e2e-anvil.sh
+      - name: e2e (tokens through Create3d)
+        run: bash scripts/e2e-token-anvil.sh
+      - name: deliveries that land (anvil with mining off — replaced, capped, resumed)
+        run: node relayer/send.anvil.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

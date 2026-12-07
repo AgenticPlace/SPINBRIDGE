@@ -7,7 +7,7 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 LIB="$HERE/lib"; mkdir -p "$LIB"
 OZ_LOCAL="${OZ_LOCAL:-/home/hacker/DeltaVerse/luv-multichain/bridge/lib/openzeppelin-contracts}"
-FS_LOCAL="${FS_LOCAL:-/home/hacker/PYTHAI/spintrade/contracts/lib/forge-std}"
+FS_LOCAL="${FS_LOCAL:-/home/hacker/SPINTRADE/core/contracts/lib/forge-std}"   # moved from ~/PYTHAI/spintrade on 2026-08-29
 link() { # name local-path git-url tag
   local name=$1 local=$2 url=$3 tag=$4
   if [ -e "$LIB/$name/package.json" ] || [ -e "$LIB/$name/foundry.toml" ]; then echo "lib/$name: present"; return; fi

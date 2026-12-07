@@ -35,9 +35,7 @@ class Route:
 
 @dataclass
 class Quote:
-    fee: int
     net: int
-    fee_bps: int
     deliverable: bool
     reasons: list[str]
     src_burn_limit_now: int | None
@@ -111,8 +109,6 @@ class SpinBridgeClient:
         src, dst = self.chain(src_chain_id), self.chain(dst_chain_id)
         src_token = self.resolve_token(src_chain_id, token)
         amount = int(amount)
-        fee_bps = abi.dec_uint(self._bridge_call(src, "feeBps()"))
-        fee = abi.dec_uint(self._bridge_call(src, "quoteFee(uint256)", amount))
         src_peer = abi.dec_addr(self._bridge_call(src, "peers(uint256)", dst_chain_id))
         src_route = abi.dec_addr(self._bridge_call(src, "routes(address,uint256)", src_token, dst_chain_id))
         src_paused = abi.dec_bool(self._bridge_call(src, "paused()"))
@@ -138,12 +134,12 @@ class SpinBridgeClient:
             except Exception:
                 dst_mint_limit = None
         qm = quote_math({
-            "amount": amount, "feeBps": fee_bps, "fee": fee, "srcPeer": src_peer, "dstPeer": dst_peer, "srcBridge": src["bridge"], "dstBridge": dst["bridge"],
+            "amount": amount, "srcPeer": src_peer, "dstPeer": dst_peer, "srcBridge": src["bridge"], "dstBridge": dst["bridge"],
             "srcRoute": src_route, "dstRoute": dst_route, "srcToken": src_token, "srcPaused": src_paused, "dstPaused": dst_paused,
             "srcBurnLimit": src_burn_limit, "dstMintLimit": dst_mint_limit, "canonical": canonical, "lockbox": lockbox,
         })
         return Quote(
-            fee=qm.fee, net=qm.net, fee_bps=qm.fee_bps, deliverable=qm.deliverable, reasons=qm.reasons,
+            net=qm.net, deliverable=qm.deliverable, reasons=qm.reasons,
             src_burn_limit_now=src_burn_limit, dst_mint_limit_now=dst_mint_limit, src_paused=src_paused, dst_paused=dst_paused,
             eta_seconds=eta_seconds(src_confirmations=int(src.get("confirmations", 0)), src_block_time=int(src.get("blockTimeSeconds", 12)), dst_block_time=int(dst.get("blockTimeSeconds", 12)), poll_seconds=self.poll_seconds),
             route=Route(int(src_chain_id), int(dst_chain_id), src["bridge"], dst["bridge"], src_token, dst_token, None if is_zero(lockbox) else lockbox, int(epoch), int(threshold)),
@@ -151,7 +147,9 @@ class SpinBridgeClient:
         )
 
     # --- build (unsigned) ---------------------------------------------------------------------------
-    def build_send(self, src_chain_id: int, dst_chain_id: int, token: str, amount: int, recipient: str, sender: str, *, canonical: bool = False) -> SendPlan:
+    def build_send(self, src_chain_id: int, dst_chain_id: int, token: str, amount: int, recipient: str, sender: str, *, canonical: bool = False, payload_hash: str | None = None) -> SendPlan:
+        """`payload_hash` (bytes32 hex) binds an arrival order (e.g. SPINTRADE's SpinArrival swap) into the signed
+        message; the bridge only carries it. None or zero = a plain transfer."""
         src = self.chain(src_chain_id)
         x_token = self.resolve_token(src_chain_id, token)
         amount = int(amount)
@@ -165,8 +163,10 @@ class SpinBridgeClient:
         approve_tx = None
         if allowance < amount:
             approve_tx = {"to": spend_token, "data": abi.encode("approve(address,uint256)", src["bridge"], amount), "value": "0x0", "chainId": src["chainId"]}
-        sig = "sendCanonical(address,uint256,uint256,address)" if canonical else "send(address,uint256,uint256,address)"
-        send_tx = {"to": src["bridge"], "data": abi.encode(sig, x_token, amount, int(dst_chain_id), recipient), "value": "0x0", "chainId": src["chainId"]}
+        with_payload = payload_hash is not None and int(payload_hash, 16) != 0
+        sig = ("sendCanonical" if canonical else "send") + ("WithPayload(address,uint256,uint256,address,bytes32)" if with_payload else "(address,uint256,uint256,address)")
+        args = (x_token, amount, int(dst_chain_id), recipient) + ((payload_hash,) if with_payload else ())
+        send_tx = {"to": src["bridge"], "data": abi.encode(sig, *args), "value": "0x0", "chainId": src["chainId"]}
         return SendPlan(approve_tx=approve_tx, send_tx=send_tx, spender=src["bridge"], spend_token=spend_token)
 
     # --- status -------------------------------------------------------------------------------------

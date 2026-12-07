@@ -1,0 +1,7 @@
+{
+  "$what": "Every Slither High/Medium finding on contracts/src (lib, test, script filtered), with why it stands. scripts/slither_gate.py fails the release gate on any High/Medium not listed here. Reviewed 2026-10-19: 0 High, 2 Medium, both false positives.",
+  "accepted": [
+    { "check": "incorrect-equality", "target": "SpinBridge._send", "why": "`amount == 0` rejects a zero transfer up front; a zero check on the caller's own argument, not on a balance anyone can nudge." },
+    { "check": "unused-return", "target": "SpinBridge.deliver", "why": "ECDSA.tryRecover's third value (the s-length/error argument) is deliberately unused: the RecoverError is checked on the next line together with a zero signer." }
+  ]
+}

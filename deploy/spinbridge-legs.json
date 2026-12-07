@@ -2,7 +2,7 @@
   "name": "SPINBRIDGE — deploy legs",
   "description": "One SpinBridge + one SpinXERC20Factory + one xERC20 per chain, all at the SAME address (CREATE2, london artifact). The canonical leg (where SCIEN·TIFIC lives) additionally carries a SpinXERC20Lockbox. Status is written by deploy/deploy-multichain.mjs (predict/status only — it never signs). Every leg below is NOT DEPLOYED: this repository has never signed a public-network transaction.",
   "contracts": "contracts/src/{SpinBridge.sol, token/SpinXERC20Factory.sol, token/SpinXERC20.sol, token/SpinXERC20Lockbox.sol}",
-  "signingPath": "contracts/script/DeploySpinBridge.s.sol (forge script --broadcast) — same SALT_TAG/OWNER/FEE_COLLECTOR/ATTESTERS/THRESHOLD on every chain",
+  "signingPath": "contracts/script/DeploySpinBridge.s.sol (forge script --broadcast) — same SALT_TAG/OWNER/ATTESTERS/THRESHOLD on every chain",
   "saltTag": "spinbridge.v1",
   "rail": [
     "1",
@@ -78,10 +78,10 @@
         "bridge": null,
         "lockbox": "0x05ee98c13345EE8E78bAb16890042F0231108CC6",
         "xsci": {
-          "factory": "0x120F38b22e20De77126B8971C13Fe7a67c1F39aB",
-          "token": "0x30751F81439969c7aA91268844b1153509aFcc5B",
+          "factory": "0x8c3F433112A22fCB1d0cb11AEdB52259942422ee",
+          "token": "0x5Ed992cD69B6CE69547d61Fe65221bA862604ce0",
           "bridge": null,
-          "lockbox": "0x3319Fe9a5CE844974979D0B88Bc302f77b713AD6"
+          "lockbox": "0x574B0baB5384286F0b545d52493Ecfcb2C6ca1c1"
         },
         "xwar": {
           "factory": "0x120F38b22e20De77126B8971C13Fe7a67c1F39aB",
@@ -104,8 +104,8 @@
         "bridge": null,
         "lockbox": null,
         "xsci": {
-          "factory": "0x120F38b22e20De77126B8971C13Fe7a67c1F39aB",
-          "token": "0x30751F81439969c7aA91268844b1153509aFcc5B",
+          "factory": "0x8c3F433112A22fCB1d0cb11AEdB52259942422ee",
+          "token": "0x5Ed992cD69B6CE69547d61Fe65221bA862604ce0",
           "bridge": null,
           "lockbox": null
         }
@@ -124,8 +124,8 @@
         "bridge": null,
         "lockbox": null,
         "xsci": {
-          "factory": "0x120F38b22e20De77126B8971C13Fe7a67c1F39aB",
-          "token": "0x30751F81439969c7aA91268844b1153509aFcc5B",
+          "factory": "0x8c3F433112A22fCB1d0cb11AEdB52259942422ee",
+          "token": "0x5Ed992cD69B6CE69547d61Fe65221bA862604ce0",
           "bridge": null,
           "lockbox": null
         },
@@ -150,8 +150,8 @@
         "bridge": null,
         "lockbox": null,
         "xsci": {
-          "factory": "0x120F38b22e20De77126B8971C13Fe7a67c1F39aB",
-          "token": "0x30751F81439969c7aA91268844b1153509aFcc5B",
+          "factory": "0x8c3F433112A22fCB1d0cb11AEdB52259942422ee",
+          "token": "0x5Ed992cD69B6CE69547d61Fe65221bA862604ce0",
           "bridge": null,
           "lockbox": null
         },
@@ -176,8 +176,8 @@
         "bridge": null,
         "lockbox": null,
         "xsci": {
-          "factory": "0x120F38b22e20De77126B8971C13Fe7a67c1F39aB",
-          "token": "0x30751F81439969c7aA91268844b1153509aFcc5B",
+          "factory": "0x8c3F433112A22fCB1d0cb11AEdB52259942422ee",
+          "token": "0x5Ed992cD69B6CE69547d61Fe65221bA862604ce0",
           "bridge": null,
           "lockbox": null
         }
@@ -196,8 +196,8 @@
         "bridge": null,
         "lockbox": null,
         "xsci": {
-          "factory": "0x120F38b22e20De77126B8971C13Fe7a67c1F39aB",
-          "token": "0x30751F81439969c7aA91268844b1153509aFcc5B",
+          "factory": "0x8c3F433112A22fCB1d0cb11AEdB52259942422ee",
+          "token": "0x5Ed992cD69B6CE69547d61Fe65221bA862604ce0",
           "bridge": null,
           "lockbox": null
         }
@@ -216,8 +216,8 @@
         "bridge": null,
         "lockbox": null,
         "xsci": {
-          "factory": "0x120F38b22e20De77126B8971C13Fe7a67c1F39aB",
-          "token": "0x30751F81439969c7aA91268844b1153509aFcc5B",
+          "factory": "0x8c3F433112A22fCB1d0cb11AEdB52259942422ee",
+          "token": "0x5Ed992cD69B6CE69547d61Fe65221bA862604ce0",
           "bridge": null,
           "lockbox": null
         }
@@ -236,8 +236,8 @@
         "bridge": null,
         "lockbox": null,
         "xsci": {
-          "factory": "0x120F38b22e20De77126B8971C13Fe7a67c1F39aB",
-          "token": "0x30751F81439969c7aA91268844b1153509aFcc5B",
+          "factory": "0x8c3F433112A22fCB1d0cb11AEdB52259942422ee",
+          "token": "0x5Ed992cD69B6CE69547d61Fe65221bA862604ce0",
           "bridge": null,
           "lockbox": null
         },
@@ -262,8 +262,8 @@
         "bridge": null,
         "lockbox": null,
         "xsci": {
-          "factory": "0x120F38b22e20De77126B8971C13Fe7a67c1F39aB",
-          "token": "0x30751F81439969c7aA91268844b1153509aFcc5B",
+          "factory": "0x8c3F433112A22fCB1d0cb11AEdB52259942422ee",
+          "token": "0x5Ed992cD69B6CE69547d61Fe65221bA862604ce0",
           "bridge": null,
           "lockbox": null
         }
@@ -285,14 +285,13 @@
   "predictedAddresses": {
     "xsci": {
       "saltTag": "spinbridge.v1",
-      "factory": "0x120F38b22e20De77126B8971C13Fe7a67c1F39aB",
-      "token": "0x30751F81439969c7aA91268844b1153509aFcc5B",
+      "factory": "0x8c3F433112A22fCB1d0cb11AEdB52259942422ee",
+      "token": "0x5Ed992cD69B6CE69547d61Fe65221bA862604ce0",
       "bridge": null,
-      "lockbox": "0x3319Fe9a5CE844974979D0B88Bc302f77b713AD6",
+      "lockbox": "0x574B0baB5384286F0b545d52493Ecfcb2C6ca1c1",
       "inputs": {
         "owner": "0x10f7Ee226B16bea7f365Dc1eDEF159Fc1957D169",
         "deployer": "0x10f7Ee226B16bea7f365Dc1eDEF159Fc1957D169",
-        "feeCollector": "0x0000000000000000000000000000000000000000",
         "attesters": [],
         "threshold": 0,
         "tokenName": "SPIN xSCI",
@@ -310,7 +309,6 @@
       "inputs": {
         "owner": "0x10f7Ee226B16bea7f365Dc1eDEF159Fc1957D169",
         "deployer": "0x10f7Ee226B16bea7f365Dc1eDEF159Fc1957D169",
-        "feeCollector": "0x0000000000000000000000000000000000000000",
         "attesters": [],
         "threshold": 0,
         "tokenName": "SPIN xwAR",

@@ -8,7 +8,7 @@ from spinbridge.logic import REASONS, eta_seconds, quote_math, status_of
 
 B1 = "0x1111111111111111111111111111111111111111"
 T1 = "0x2222222222222222222222222222222222222222"
-BASE = {"amount": 100, "feeBps": 0, "fee": 0, "srcPeer": B1, "dstPeer": B1, "srcBridge": B1, "dstBridge": B1, "srcRoute": T1, "dstRoute": T1, "srcToken": T1, "srcPaused": False, "dstPaused": False, "srcBurnLimit": 1000, "dstMintLimit": 1000}
+BASE = {"amount": 100, "srcPeer": B1, "dstPeer": B1, "srcBridge": B1, "dstBridge": B1, "srcRoute": T1, "dstRoute": T1, "srcToken": T1, "srcPaused": False, "dstPaused": False, "srcBurnLimit": 1000, "dstMintLimit": 1000}
 
 
 def test_vectors_pin_selectors_topics_and_sent_decode():
@@ -22,6 +22,8 @@ def test_vectors_pin_selectors_topics_and_sent_decode():
     m = dec["message"]
     assert m["nonce"] == 7 and m["amount"] == 10**18 and m["srcChainId"] == 31337 and m["dstChainId"] == 31338
     assert m["recipient"] == "0x4444444444444444444444444444444444444444"
+    assert m["payloadHash"] == v["sentLog"]["message"]["payloadHash"] == "0x" + "ab" * 32
+    assert not any("fee" in s.lower() for s in SEL), "no bridge fee functions"
     # calldata encoders match ethers' encoding
     assert encode("send(address,uint256,uint256,address)", T1, 10**18, 31338, "0x4444444444444444444444444444444444444444") == v["calldata"]["send"]
     assert encode("opIdOf(uint256,address,uint256)", 31337, B1, 7) == v["calldata"]["opIdOf"]
@@ -30,7 +32,7 @@ def test_vectors_pin_selectors_topics_and_sent_decode():
 def test_quote_math_table():
     q = quote_math(BASE)
     assert q.deliverable and q.reasons == [] and q.net == 100
-    assert quote_math({**BASE, "fee": 3, "feeBps": 300}).net == 97
+    assert quote_math({**BASE, "fee": 3, "feeBps": 300}).net == 100  # no bridge fee; stale inputs ignored
     assert quote_math({**BASE, "amount": 0}).reasons[0] == REASONS["ZERO_AMOUNT"]
     assert quote_math({**BASE, "srcPeer": abi.ZERO}).reasons[0] == REASONS["UNKNOWN_PEER"]
     assert quote_math({**BASE, "dstPeer": "0x" + "99" * 20}).reasons[0] == REASONS["PEER_MISMATCH"]
@@ -40,7 +42,7 @@ def test_quote_math_table():
     assert quote_math({**BASE, "dstPaused": True}).reasons[0] == REASONS["DST_PAUSED"]
     assert quote_math({**BASE, "srcBurnLimit": 50}).reasons[0] == REASONS["SRC_BURN_LIMIT"]
     assert quote_math({**BASE, "dstMintLimit": 50}).reasons[0] == REASONS["DST_MINT_LIMIT"]
-    assert quote_math({**BASE, "fee": 60, "srcBurnLimit": 50}).deliverable  # limits vs NET
+    assert quote_math({**BASE, "fee": 60, "srcBurnLimit": 50}).reasons[0] == REASONS["SRC_BURN_LIMIT"]  # whole amount
     assert quote_math({**BASE, "canonical": True, "lockbox": abi.ZERO}).reasons[0] == REASONS["NO_LOCKBOX"]
     assert quote_math({**BASE, "canonical": True, "lockbox": B1}).deliverable
 

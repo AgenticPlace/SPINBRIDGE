@@ -19,14 +19,14 @@ const same = (a, b) => !isZero(a) && !isZero(b) && getAddress(a) === getAddress(
 
 /**
  * quoteMath — decide deliverability from raw on-chain reads.
- * reads: { amount, feeBps, fee, srcPeer (peers[dst] on src), dstPeer (peers[src] on dst), srcBridge, dstBridge,
+ * reads: { amount, srcPeer (peers[dst] on src), dstPeer (peers[src] on dst), srcBridge, dstBridge,
  *          srcRoute (routes[token][dst] on src), dstRoute (routes[dstToken][src] on dst), srcToken,
  *          srcPaused, dstPaused, srcBurnLimit, dstMintLimit, canonical, lockbox }
  */
 export function quoteMath(r) {
+  // No bridge fee: the amount arrives whole (the one BANKON fee, PHI, is native coin charged by SPINTRADE's route).
   const amount = BigInt(r.amount ?? 0n);
-  const fee = BigInt(r.fee ?? 0n);
-  const net = amount > fee ? amount - fee : 0n;
+  const net = amount;
   const reasons = [];
   if (amount === 0n) reasons.push(REASONS.ZERO_AMOUNT);
   if (isZero(r.srcPeer)) reasons.push(REASONS.UNKNOWN_PEER);
@@ -40,7 +40,7 @@ export function quoteMath(r) {
   if (r.dstMintLimit !== undefined && net > BigInt(r.dstMintLimit)) reasons.push(REASONS.DST_MINT_LIMIT);
   if (r.canonical && isZero(r.lockbox)) reasons.push(REASONS.NO_LOCKBOX);
   const uniq = [...new Set(reasons)];
-  return { fee, net, feeBps: Number(r.feeBps ?? 0), deliverable: uniq.length === 0, reasons: uniq };
+  return { net, deliverable: uniq.length === 0, reasons: uniq };
 }
 
 /** etaSeconds — a documented ESTIMATE from the relayer's cadence, not a promise. */

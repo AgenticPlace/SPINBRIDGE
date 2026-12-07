@@ -14,13 +14,13 @@ import {MockCanonical, MockWar} from "../test/mocks/MockTokens.sol";
 ///         (artifact/ctor drift guard, mirrors DeltaVerse `deploy-scientific-multichain.mjs`).
 ///         Idempotent: anything already live at its predicted address is skipped.
 ///
-///         Same-address-everywhere requires the SAME broadcaster key, SALT_TAG, OWNER, FEE_COLLECTOR,
+///         Same-address-everywhere requires the SAME broadcaster key, SALT_TAG, OWNER,
 ///         ATTESTERS and THRESHOLD on every chain — those are the only inputs to the initcode.
 ///
 ///         env:
 ///           SALT_TAG        string   namespace for all salts            (default "spinbridge.v1")
 ///           OWNER           address  bridge/token owner (Ownable2Step)   (default: broadcaster)
-///           FEE_COLLECTOR   address  immutable fee sink, 0 disables      (default 0)
+///           OWNER_IS_EOA    bool     required when OWNER is another address with no code here
 ///           ATTESTERS       a,b,c    attester addresses                  (required)
 ///           THRESHOLD       uint     M of N                              (required)
 ///           PEER_CHAIN_IDS  1,2,3    remote chain ids to wire            (default none)
@@ -37,7 +37,6 @@ contract DeploySpinBridge is Script {
     string internal saltTag;
     address internal broadcaster;
     address internal owner;
-    address internal feeCollector;
     address[] internal attesters;
     uint256 internal threshold;
     uint256[] internal peerChainIds;
@@ -79,12 +78,23 @@ contract DeploySpinBridge is Script {
         _record();
     }
 
+    /// @dev An owner with no code is a wallet. A wallet owner must be named on purpose (OWNER_IS_EOA=1), so a
+    ///      mistyped multisig address, or a multisig that does not exist on this chain, cannot become the owner.
+    function _checkOwner() internal view {
+        if (owner != broadcaster && owner.code.length == 0) {
+            require(
+                vm.envOr("OWNER_IS_EOA", false),
+                "OWNER has no code on this chain: set OWNER_IS_EOA=1 if a wallet owner is meant"
+            );
+        }
+    }
+
     function _readEnv() internal {
         (, address b,) = vm.readCallers();
         broadcaster = b;
         saltTag = vm.envOr("SALT_TAG", string("spinbridge.v1"));
         owner = vm.envOr("OWNER", b);
-        feeCollector = vm.envOr("FEE_COLLECTOR", address(0));
+        _checkOwner();
         attesters = vm.envAddress("ATTESTERS", ",");
         threshold = vm.envUint("THRESHOLD");
         peerChainIds = vm.envOr("PEER_CHAIN_IDS", ",", new uint256[](0));
@@ -135,15 +145,14 @@ contract DeploySpinBridge is Script {
     }
 
     function _deployBridge() internal {
-        bytes memory initCode = abi.encodePacked(
-            type(SpinBridge).creationCode, abi.encode(owner, feeCollector, attesters, threshold)
-        );
+        bytes memory initCode =
+            abi.encodePacked(type(SpinBridge).creationCode, abi.encode(owner, attesters, threshold));
         pBridge = computeCreate2Address(bridgeSalt, keccak256(initCode));
         if (pBridge.code.length > 0) {
             bridge = SpinBridge(pBridge);
             console2.log("bridge (live)", pBridge);
         } else {
-            bridge = new SpinBridge{salt: bridgeSalt}(owner, feeCollector, attesters, threshold);
+            bridge = new SpinBridge{salt: bridgeSalt}(owner, attesters, threshold);
             require(address(bridge) == pBridge, "bridge address drift");
             console2.log("bridge (deployed)", pBridge);
         }
@@ -228,7 +237,6 @@ contract DeploySpinBridge is Script {
         vm.serializeString(j, "saltTag", saltTag);
         vm.serializeAddress(j, "broadcaster", broadcaster);
         vm.serializeAddress(j, "owner", owner);
-        vm.serializeAddress(j, "feeCollector", feeCollector);
         vm.serializeAddress(j, "factory", address(factory));
         vm.serializeAddress(j, "token", address(token));
         vm.serializeString(j, "tokenSymbol", tokenSymbol);

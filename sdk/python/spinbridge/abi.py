@@ -16,8 +16,8 @@ SEL = {
     "send(address,uint256,uint256,address)": "0x15f1a406",
     "sendCanonical(address,uint256,uint256,address)": "0xa8996bde",
     "opIdOf(uint256,address,uint256)": "0xa2b8459a",
-    "quoteFee(uint256)": "0x2205f568",
-    "feeBps()": "0x24a9d853",
+    "sendWithPayload(address,uint256,uint256,address,bytes32)": "0x97163c5a",
+    "sendCanonicalWithPayload(address,uint256,uint256,address,bytes32)": "0x4dd3a8cf",
     "delivered(bytes32)": "0xe495f1d4",
     "outboundNonce()": "0xfd10ebe5",
     "attesterEpoch()": "0x2dea1bf5",
@@ -36,11 +36,11 @@ SEL = {
     "ERC20()": "0xcc4aa204",
     "XERC20()": "0xb20a0fb9",
 }
-TOPIC_SENT = "0xdc42808f28cae6e0880eb70484c01014c1b2c826fef744e093f6b69e6e332a44"
+TOPIC_SENT = "0xc78be6fe611c7c3c0456a666ef3d5b3a9ed53f74b9d8d8ce60dc4dd184ccdc8c"
 TOPIC_DELIVERED = "0x49908229c6f24c1558c907313ca868f62b4976786a1735dfd4170d9dcd458dda"
 
 ZERO = "0x" + "00" * 20
-MESSAGE_FIELDS = ("srcChainId", "srcBridge", "dstChainId", "dstBridge", "srcToken", "dstToken", "sender", "recipient", "amount", "nonce")
+MESSAGE_FIELDS = ("srcChainId", "srcBridge", "dstChainId", "dstBridge", "srcToken", "dstToken", "sender", "recipient", "amount", "nonce", "payloadHash")
 
 
 def load_vectors() -> dict[str, Any] | None:
@@ -117,15 +117,20 @@ def dec_bytes32(hex_result: str) -> str:
 
 def decode_sent_log(topics: list[str], data: str) -> dict[str, Any]:
     """Sent(bytes32 indexed opId, uint256 indexed dstChainId, address indexed recipient, Message message).
-    The non-indexed tuple is static (10 words), so `data` is exactly the 10 message words in order."""
+    The non-indexed tuple is static (11 words), so `data` is exactly the 11 message words in order."""
     if not topics or topics[0].lower() != TOPIC_SENT:
         raise ValueError("not a Sent log")
     w = words(data)
-    if len(w) < 10:
+    if len(w) < 11:
         raise ValueError("Sent data too short")
     m: dict[str, Any] = {}
     for i, f in enumerate(MESSAGE_FIELDS):
-        m[f] = checksum("0x" + f"{w[i]:040x}") if f in ("srcBridge", "dstBridge", "srcToken", "dstToken", "sender", "recipient") else w[i]
+        if f in ("srcBridge", "dstBridge", "srcToken", "dstToken", "sender", "recipient"):
+            m[f] = checksum("0x" + f"{w[i]:040x}")
+        elif f == "payloadHash":
+            m[f] = "0x" + f"{w[i]:064x}"
+        else:
+            m[f] = w[i]
     return {"opId": topics[1].lower(), "dstChainId": int(topics[2], 16), "recipient": checksum("0x" + topics[3][-40:]), "message": m}
 
 

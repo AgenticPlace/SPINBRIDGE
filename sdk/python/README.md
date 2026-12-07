@@ -10,6 +10,6 @@ It never holds a key. Only dependency: `httpx`. Selectors/topics are pinned from
 from spinbridge import SpinBridgeClient, chains_from_deployments
 c = SpinBridgeClient(chains_from_deployments("contracts/deployments", {31337: "http://127.0.0.1:8545", 31338: "http://127.0.0.1:8546"}))
 q = c.quote(31337, 31338, "xSCI", 3 * 10**18, canonical=True)
-print(q.deliverable, q.reasons, q.fee, q.eta_seconds)
+print(q.deliverable, q.reasons, q.net, q.eta_seconds)
 plan = c.build_send(31337, 31338, "xSCI", 3 * 10**18, recipient, sender, canonical=True)   # unsigned txs
 ```

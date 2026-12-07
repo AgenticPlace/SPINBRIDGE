@@ -2,6 +2,8 @@
 contracts/lib/
 contracts/out/
 contracts/cache/
+contracts/out-create3d/
+contracts/cache-create3d/
 contracts/broadcast/
 contracts/deployments/*.json
 !contracts/deployments/.gitkeep
@@ -14,3 +16,7 @@ scripts/.e2e/
 # misc
 .env
 *.log
+
+# release gate logs (docs/GATE-REPORT.md is committed) and the fork rehearsal
+.gate/
+scripts/.rehearse/

@@ -1,0 +1,44 @@
+================================================================
+PONTIFEX v1.1.1
+xERC20 (EIP-7281) sovereign cross-chain tokens for openBDK
+================================================================
+
+Components:
+
+    Pons.sol              xERC20 token (the bridge IS the token)
+    Custodia.sol          1:1 lockbox for canonical wrapping
+    Pontifex.sol          CREATE2 factory; deterministic addresses
+    PontemAgglayer.sol    AggLayer adapter (tier 0, zero-trust)
+    PontemWAR.sol         wARbridge adapter (tier 2, k-of-n + Limen)
+    Omnipons.sol          multi-bridge router with trust tiers
+    Troll.sol             golden-ratio toll (flatMinimum floor)
+    Aerarium.sol          treasury: 70/30 maintenance/rewards split
+    LimenLibrary.sol      time-based rate-limit math
+
+Builds with solc 0.8.26, OpenZeppelin v5.6.1, EVM cancun. 27 forge tests pass.
+Not audited. v1.1.1 fixes a hole that let anyone attach a lockbox to anyone's
+token (CHANGELOG.md). A Pons has 18 decimals and cannot wrap USDC.
+
+In SPINBRIDGE this is modules/pontifex: a self-contained Foundry project,
+not wired to SpinBridge.sol. SPINBRIDGE's own token layer is SpinXERC20.
+
+Toll: toll = max(phi * 10^tz(base) / 1e18, flatMinimum), capped at base
+    ETH hop:  0.000046 -> 0.000047618033988749 ETH
+    POL hop:  0.002    -> 0.003618033988749894 POL
+
+Build:
+    bash scripts/link-libs.sh        (the three libraries, at pinned tags)
+    forge build && forge test -vvv
+
+Deploy (mainnet, per cypherpunk2048):
+    forge script script/DeployPontifex.s.sol --rpc-url $ETHEREUM_RPC_URL \
+        --ledger --sender $ISSUER_ADDRESS --broadcast --verify
+    The issuer signs. No private key is read from the environment.
+
+Docs: docs/WARBRIDGE.md docs/TECHNICAL.md docs/SECURITY.md
+      docs/DESIGN.md docs/LATIN.md CHANGELOG.md
+
+================================================================
+codephreak / DELTAVERSE / openBDK
+no logos. no metrics. just bridges that don't fall.
+================================================================

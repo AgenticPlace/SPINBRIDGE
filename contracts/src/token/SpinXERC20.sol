@@ -54,6 +54,9 @@ contract SpinXERC20 is ERC20, ERC20Permit, Ownable, IXERC20 {
     /// @notice Per-bridge mint/burn rate-limit state.
     mapping(address => Bridge) public bridges;
 
+    /// @notice True once the owner has given up raising limits (`renounceLimitRaises`). Never false again.
+    bool public limitRaisesRenounced;
+
     constructor(string memory name_, string memory symbol_, uint8 decimals_, address factory_)
         ERC20(name_, symbol_)
         ERC20Permit(name_)
@@ -78,7 +81,18 @@ contract SpinXERC20 is ERC20, ERC20Permit, Ownable, IXERC20 {
         emit LockboxSet(lockbox_);
     }
 
+    /// @notice Owner. Give up, for good, the power to raise any bridge's limits or to admit a new bridge.
+    ///         Lowering stays, so the issuer can still cut a bridge off. There is no way back.
+    function renounceLimitRaises() external onlyOwner {
+        limitRaisesRenounced = true;
+        emit LimitRaisesRenounced();
+    }
+
     function setLimits(address bridge, uint256 mintingLimit, uint256 burningLimit) external onlyOwner {
+        if (
+            limitRaisesRenounced
+                && (mintingLimit > mintingMaxLimitOf(bridge) || burningLimit > burningMaxLimitOf(bridge))
+        ) revert IXERC20_LimitRaisesRenounced();
         if (mintingLimit > (type(uint256).max / 2) || burningLimit > (type(uint256).max / 2)) {
             revert IXERC20_LimitsTooHigh();
         }

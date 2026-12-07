@@ -24,10 +24,10 @@ A = lambda a: "0x" + a[2:].rjust(64, "0")  # noqa: E731
 class FakeChain:
     """Per-chain state the fake RPC answers from."""
 
-    def __init__(self, chain_id, *, peer=BR, route=TOK, paused=False, burn_limit=10**21, mint_limit=10**21, lockbox=LB, fee_bps=0, delivered=False, allowance=0, sent_logs=None):
+    def __init__(self, chain_id, *, peer=BR, route=TOK, paused=False, burn_limit=10**21, mint_limit=10**21, lockbox=LB, delivered=False, allowance=0, sent_logs=None):
         self.chain_id = chain_id
         self.peer, self.route, self.paused, self.burn_limit, self.mint_limit, self.lockbox = peer, route, paused, burn_limit, mint_limit, lockbox
-        self.fee_bps, self.delivered, self.allowance = fee_bps, delivered, allowance
+        self.delivered, self.allowance = delivered, allowance
         self.sent_logs = sent_logs or []
         self.calls = []
 
@@ -46,8 +46,6 @@ class FakeChain:
         data = p[0]["data"]
         sel = data[:10]
         by = {v: k for k, v in SEL.items()}[sel]
-        if by == "feeBps()": return W(self.fee_bps)
-        if by == "quoteFee(uint256)": return W(int(data[10:74], 16) * self.fee_bps // 10_000)
         if by == "peers(uint256)": return A(self.peer)
         if by == "routes(address,uint256)": return A(self.route)
         if by == "paused()": return W(1 if self.paused else 0)
@@ -79,7 +77,7 @@ def _client(a: FakeChain, b: FakeChain, **kw):
 def test_quote_happy_path():
     c = _client(FakeChain(31337), FakeChain(31338))
     q = c.quote(31337, 31338, "xSCI", 10**18, canonical=True)
-    assert q.deliverable and q.reasons == [] and q.fee == 0 and q.net == 10**18
+    assert q.deliverable and q.reasons == [] and q.net == 10**18
     assert q.route.dst_token == TOK and q.route.lockbox == LB and q.route.threshold == 2 and q.decimals == 18
     assert q.eta_seconds > 0 and q.src_burn_limit_now == 10**21 and q.dst_mint_limit_now == 10**21
 
@@ -104,10 +102,20 @@ def test_quote_reasons(a_kw, b_kw, canonical, reason):
     assert not q.deliverable and reason in q.reasons
 
 
-def test_quote_fee_and_net():
-    c = _client(FakeChain(31337, fee_bps=34), FakeChain(31338))
-    q = c.quote(31337, 31338, TOK, 10_000)
-    assert q.fee_bps == 34 and q.fee == 34 and q.net == 9_966
+def test_quote_no_bridge_fee_amount_arrives_whole():
+    q = _client(FakeChain(31337), FakeChain(31338)).quote(31337, 31338, TOK, 10_000)
+    assert q.net == 10_000 and not hasattr(q, "fee") and not hasattr(q, "fee_bps")
+
+
+def test_build_send_with_payload_hash():
+    c = _client(FakeChain(31337), FakeChain(31338))
+    h = "0x" + "ab" * 32
+    plan = c.build_send(31337, 31338, "xSCI", 10**18, BOB, ALICE, payload_hash=h)
+    assert plan.send_tx["data"].startswith(SEL["sendWithPayload(address,uint256,uint256,address,bytes32)"]) and plan.send_tx["data"].endswith("ab" * 32)
+    plan2 = c.build_send(31337, 31338, "xSCI", 10**18, BOB, ALICE, canonical=True, payload_hash=h)
+    assert plan2.send_tx["data"].startswith(SEL["sendCanonicalWithPayload(address,uint256,uint256,address,bytes32)"])
+    plan0 = c.build_send(31337, 31338, "xSCI", 10**18, BOB, ALICE, payload_hash="0x" + "00" * 32)
+    assert plan0.send_tx["data"].startswith(SEL["send(address,uint256,uint256,address)"]), "zero hash = plain transfer"
 
 
 def test_build_send_approve_or_not_and_canonical():
@@ -124,7 +132,7 @@ def test_build_send_approve_or_not_and_canonical():
 
 
 def _sent_log(op_id, amount=10**18, nonce=0):
-    words = [W(31337)[2:], A(BR)[2:], W(31338)[2:], A(BR)[2:], A(TOK)[2:], A(TOK)[2:], A(ALICE)[2:], A(BOB)[2:], W(amount)[2:], W(nonce)[2:]]
+    words = [W(31337)[2:], A(BR)[2:], W(31338)[2:], A(BR)[2:], A(TOK)[2:], A(TOK)[2:], A(ALICE)[2:], A(BOB)[2:], W(amount)[2:], W(nonce)[2:], "00" * 32]
     return {"topics": [TOPIC_SENT, op_id, W(31338), A(BOB)], "data": "0x" + "".join(words), "transactionHash": "0x" + "ee" * 32, "blockNumber": "0x10"}
 
 
