@@ -1,0 +1,40 @@
+================================================================
+PONTIFEX v1.1.0
+xERC20 (EIP-7281) sovereign cross-chain tokens for openBDK
+================================================================
+
+Components:
+
+    Pons.sol              xERC20 token (the bridge IS the token)
+    Custodia.sol          1:1 lockbox for canonical wrapping
+    Pontifex.sol          CREATE2 factory; deterministic addresses
+    PontemAgglayer.sol    AggLayer adapter (tier 0, zero-trust)
+    PontemWAR.sol         wARbridge adapter (tier 2, k-of-n + Limen)
+    Omnipons.sol          multi-bridge router with trust tiers
+    Troll.sol             golden-ratio toll (flatMinimum floor)
+    Aerarium.sol          treasury: 70/30 maintenance/rewards split
+    LimenLibrary.sol      time-based rate-limit math
+
+Compilation-verified: solc 0.8.26, OpenZeppelin v5.6.1, EVM cancun.
+Zero errors across all 8 contracts.
+
+Toll: toll = max(phi * 10^tz(base) / 1e18, flatMinimum), capped at base
+    ETH hop:  0.000046 -> 0.000047618033988749 ETH
+    POL hop:  0.002    -> 0.003618033988749894 POL
+
+Build:
+    forge install OpenZeppelin/openzeppelin-contracts
+    forge install OpenZeppelin/openzeppelin-contracts-upgradeable
+    forge install foundry-rs/forge-std
+    forge build && forge test -vvv
+
+Deploy (mainnet, per cypherpunk2048):
+    forge script script/DeployPontifex.s.sol --rpc-url $ETHEREUM_RPC_URL --broadcast --verify
+
+Docs: docs/WARBRIDGE.md docs/TECHNICAL.md docs/SECURITY.md
+      docs/DESIGN.md docs/LATIN.md CHANGELOG.md
+
+================================================================
+codephreak / DELTAVERSE / openBDK
+no logos. no metrics. just bridges that don't fall.
+================================================================
