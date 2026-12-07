@@ -47,6 +47,19 @@ jobs:
         run: forge snapshot --diff
         continue-on-error: true
 
+  pontifex:
+    name: modules/pontifex forge test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults: { run: { working-directory: modules/pontifex } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: ${{ env.FOUNDRY_VERSION }}
+      - run: bash scripts/link-libs.sh
+      - run: forge test
+
   relayer-and-sdk-js:
     name: relayer selftest + JS SDK selftest (node ${{ matrix.node }})
     runs-on: ubuntu-latest

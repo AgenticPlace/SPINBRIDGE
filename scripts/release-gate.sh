@@ -25,6 +25,7 @@ step() { # name, needs-network(0|1), command…  (output is captured to a file f
 step "forge build + test (unit + 512-run fuzz)" 0 'cd contracts && forge build > /dev/null && forge test > "$LOGS/forge.txt" 2>&1; grep -E "tests passed" "$LOGS/forge.txt" | tail -1; grep -Eq "tests passed, 0 failed" "$LOGS/forge.txt"'
 step "forge test, Create3d token path (shanghai profile)" 0 'cd contracts && FOUNDRY_PROFILE=create3d forge test > "$LOGS/forge-create3d.txt" 2>&1; grep -E "tests passed" "$LOGS/forge-create3d.txt" | tail -1; grep -Eq "tests passed, 0 failed" "$LOGS/forge-create3d.txt"'
 step "token selftest (Create3d address vectors)" 0 'node deploy/token-selftest.mjs > "$LOGS/token-selftest.txt" 2>&1; tail -1 "$LOGS/token-selftest.txt"; grep -q " 0 failed" "$LOGS/token-selftest.txt"'
+step "modules/pontifex: forge test" 0 'cd modules/pontifex && { [ -e lib/forge-std/src/Test.sol ] || bash scripts/link-libs.sh > /dev/null 2>&1; } && forge test > "$LOGS/pontifex.txt" 2>&1; grep -E "tests passed" "$LOGS/pontifex.txt" | tail -1; grep -Eq "tests passed, 0 failed" "$LOGS/pontifex.txt"'
 step "slither: High/Medium triaged" 0 'python3 scripts/slither_gate.py'
 step "no private key written in the repository" 0 'node scripts/no-keys.mjs > "$LOGS/no-keys.txt" 2>&1; tail -1 "$LOGS/no-keys.txt"; grep -q ": 0 key(s) found" "$LOGS/no-keys.txt"'
 step "relayer selftest" 0 'node relayer/selftest.mjs > "$LOGS/selftest.txt" 2>&1; tail -1 "$LOGS/selftest.txt"; grep -q " 0 failed" "$LOGS/selftest.txt"'

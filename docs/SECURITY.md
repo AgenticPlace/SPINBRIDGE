@@ -51,7 +51,7 @@ that refill linearly over 24 h. Owner-set, issuer-controlled, and independent of
   opIds (the relayer state file lists them with reasons).
 * **xERC20 lockbox is unlimited by design.** Only register a lockbox over the *genuine* canonical asset;
   the factory now enforces token-owner-only, once.
-* **Not audited.** The release gate (`scripts/release-gate.sh`, green 15/15) is evidence, not an audit. It covers:
+* **Not audited.** The release gate (`scripts/release-gate.sh`, green 16/16) is evidence, not an audit. It covers:
   - 52 forge tests, including 3 × 512-run fuzz properties, and 14 for the Create3d token path;
   - Slither, with 0 High and 2 Medium, both triaged as false positives in `contracts/slither-triage.json`;
   - 61 relayer self-tests and 7 anvil send tests;
@@ -69,6 +69,9 @@ that refill linearly over 24 h. Owner-set, issuer-controlled, and independent of
 * **The Create3d token path** trusts the Create3d factory at the address given: the token factory refuses one
   whose runtime code hash is not the canonical one. An address there depends on the deployer and the salt, not on
   the code, so `deploy/token-deploy.mjs` compares the deployed code across chains ([TOKEN_DEPLOY.md](TOKEN_DEPLOY.md)).
+* **`modules/pontifex`** is a separate, older token layer and is outside everything above: upgrade-shaped proxies,
+  its own factory, 8 untriaged Slither results, no audit. Its v1.1.0 let anyone attach a lockbox to anyone's token;
+  v1.1.1 here fixes that. Nothing in `contracts/` imports it.
 * **Gas spikes** cannot strand the relayer. Deliveries start at the node's fees and are replaced with the same nonce
   at +15 % every ~6 blocks, never past a chain's `maxGasGwei`. A delivery left pending resumes on the same nonce on
   the next pass, so a second competing delivery is never sent (`relayer/send.mjs`).

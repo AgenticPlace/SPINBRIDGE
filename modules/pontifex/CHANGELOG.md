@@ -1,5 +1,33 @@
 # Changelog
 
+## [1.1.1] - 2026-12-07
+
+Pontifex became `modules/pontifex` of SPINBRIDGE. One contract changed: `Pontifex.sol`.
+
+### Fixed
+- **B1 (HIGH): anyone could attach a Custodia to anyone's Pons.** `consecrareCustodiam` had no caller check. A
+  Custodia mints without a limit and a Pons takes exactly one, so a stranger could attach a Custodia over a
+  token of their own and mint any supply; the deploy script left the gap open between two transactions.
+  Now only the Pons owner may call it (`Pontifex_NotPonsOwner`). Reproduced on v1.1.0 before the fix.
+- **B2 (MED): a Custodia over a token with other decimals.** The lockbox is 1:1 in base units and a Pons has 18
+  decimals, so a 6-decimal underlying (the deploy script's default, USDC) would misstate every balance by
+  10^12. The factory now refuses it (`Pontifex_DecimalsMismatch`), and refuses an underlying with no code
+  (`Pontifex_NoUnderlying`). **A Pons still cannot wrap USDC**: that needs decimals chosen at consecration.
+
+### Changed
+- `DeployPontifex.s.sol` reads no private key from the environment. The issuer signs from a wallet forge is
+  given (`--ledger`, `--account`), with `--sender $ISSUER_ADDRESS`. `UNDERLYING_TOKEN` is required (no USDC
+  default); `PONS_NAME` / `PONS_SYMBOL` name the token.
+- `scripts/link-libs.sh` fetches the libraries at pinned tags.
+
+### Added
+- `test/CustodiaAccess.t.sol`: 6 tests (27 in all).
+
+### Not done
+- Slither reports 8 High/Medium results on `src/`, **not triaged**: arbitrary-send-eth (Custodia, Omnipons,
+  Aerarium), encode-packed-collision (the Pons salt), incorrect-equality (Aerarium), locked-ether,
+  uninitialized-local (PontemWAR). Not audited.
+
 ## [1.1.0] - 2026-04-21
 
 ### Added
