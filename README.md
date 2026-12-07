@@ -29,7 +29,7 @@ Status: **finished locally, never deployed.** `bash scripts/release-gate.sh` is 
 - SDK: 63 JS + 19 Python;
 - the 34-assertion two-chain e2e for both asset families, and the 32-assertion token e2e;
 - no private key written in the repository (`scripts/no-keys.mjs`);
-- the 27 tests of `modules/pontifex` and the 70 of `modules/uniswap/hook`;
+- the 27 tests of `modules/pontifex` and the 80 of `modules/uniswap/hook`;
 - a **testnet rehearsal on forks of Sepolia, Base Sepolia and Arc testnet**: the same addresses on all three, the full
   e2e, and a Sepolia → Arc delivery.
 
@@ -49,7 +49,7 @@ contracts/          Foundry (solc 0.8.24, evm london, OZ 5.0.2)
   script/DeployToken.s.sol           a token family through Create3d (shanghai profile) → deployments/<chainId>.<symbol>.json
   src/token/SpinXERC20Create3dFactory.sol · create3d/ · artifacts/create3d/   the Create3d token path (docs/TOKEN_DEPLOY.md)
 modules/uniswap/    The Uniswap work from the Drawbridge: hook/ is a v4 fee hook (a recognised holding pays 618 pips, everyone
-                    else 1618) with its router, 70 tests and a Unichain Sepolia deployment record; swappai/ is PAI in and
+                    else 1618) with its router, 80 tests, a general form (HolderFeeHook: named holdings and a fee ladder), a settings page and a Unichain Sepolia deployment record; swappai/ is PAI in and
                     out through Uniswap v3. Standalone, not wired to SpinBridge.sol. Not audited.
 modules/pontifex/   Pontifex v1.1.1: the earlier Latin-named xERC20 layer (Pons, Custodia, Pontifex, adapters, Troll, Aerarium).
                     A self-contained Foundry project (solc 0.8.26, cancun, OZ 5.6.1), not wired to SpinBridge.sol. Not audited.

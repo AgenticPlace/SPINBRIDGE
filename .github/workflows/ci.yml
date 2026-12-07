@@ -59,6 +59,7 @@ jobs:
           version: ${{ env.FOUNDRY_VERSION }}
       - run: ./fetch-deps.sh
       - run: forge test
+      - run: bash export/export-abi.sh --check
 
   pontifex:
     name: modules/pontifex forge test

@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HolderFeeHook settings</title>
+<style>
+  :root {
+    --bg: #f6f5f1; --panel: #ffffff; --ink: #1b1d22; --muted: #5d6470; --line: #d9d6cc;
+    --accent: #8a5a00; --accent-ink: #ffffff; --good: #1d6b3a; --bad: #a3271f; --warn: #7a5200;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #14161a; --panel: #1c1f25; --ink: #e9e7e1; --muted: #9aa1ad; --line: #30343c;
+      --accent: #e0b354; --accent-ink: #1b1d22; --good: #6fcf8f; --bad: #ff8a80; --warn: #e0b354; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 1080px; margin: 0 auto; padding: 28px 20px 64px; }
+  h1 { font-size: 1.5rem; margin: 0 0 4px; letter-spacing: -0.01em; }
+  h2 { font-size: 1.05rem; margin: 0 0 12px; }
+  p.lead { color: var(--muted); margin: 0 0 20px; max-width: 70ch; }
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 20px; }
+  .tabs button { background: none; border: 0; border-bottom: 2px solid transparent; color: var(--muted); font: inherit; padding: 10px 14px; cursor: pointer; }
+  .tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); font-weight: 600; }
+  .grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 20px; align-items: start; }
+  @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } }
+  section.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px; margin-bottom: 20px; }
+  label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 4px; }
+  input, select { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); font: inherit; }
+  input.addr, .mono { font-family: var(--mono); font-size: 0.85rem; }
+  input:focus-visible, select:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  input[aria-invalid="true"] { border-color: var(--bad); }
+  .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 12px; }
+  .hint { font-size: 0.8rem; color: var(--muted); margin-top: 3px; }
+  fieldset { border: 1px solid var(--line); border-radius: 8px; padding: 12px; margin: 0 0 12px; }
+  legend { font-size: 0.85rem; font-weight: 600; padding: 0 6px; }
+  .holding-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) 80px minmax(0, 1fr); gap: 10px; }
+  @media (max-width: 620px) { .holding-grid { grid-template-columns: 1fr 1fr; } }
+  button.btn { background: var(--accent); color: var(--accent-ink); border: 0; border-radius: 6px; padding: 8px 14px; font: inherit; font-weight: 600; cursor: pointer; }
+  button.btn.quiet { background: none; color: var(--ink); border: 1px solid var(--line); font-weight: 500; }
+  button.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  ul.msgs { list-style: none; margin: 0; padding: 0; }
+  ul.msgs li { padding: 6px 0 6px 22px; position: relative; border-bottom: 1px solid var(--line); font-size: 0.9rem; }
+  ul.msgs li:last-child { border-bottom: 0; }
+  ul.msgs li::before { position: absolute; left: 0; font-weight: 700; }
+  li.err { color: var(--bad); } li.err::before { content: "✕"; }
+  li.warn { color: var(--warn); } li.warn::before { content: "!"; }
+  li.fine { color: var(--good); } li.fine::before { content: "✓"; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; font-size: 0.8rem; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  td.addr { font-family: var(--mono); font-size: 0.8rem; word-break: break-all; }
+  pre { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 10px; overflow-x: auto; font: 0.8rem/1.45 var(--mono); margin: 0 0 10px; white-space: pre-wrap; word-break: break-all; }
+  .note { border-left: 3px solid var(--accent); padding: 8px 12px; background: var(--bg); font-size: 0.9rem; margin-bottom: 14px; }
+  .status { font-size: 0.9rem; min-height: 1.4em; margin: 10px 0; }
+  .status.bad { color: var(--bad); } .status.good { color: var(--good); }
+  [hidden] { display: none !important; }
+  .check { display: flex; align-items: center; gap: 8px; } .check input { width: auto; } .check label { margin: 0; color: var(--ink); font-size: 0.9rem; }
+</style>
+</head>
+<body>
+<main>
+  <h1>HolderFeeHook settings</h1>
+  <p class="lead">Choose the fees of a Uniswap v4 pool where a recognised holding pays less, check them the way the contract will, and get the file the deploy script reads. This page signs nothing and holds no key.</p>
+
+  <div class="tabs" role="tablist">
+    <button role="tab" id="tab-new" aria-controls="panel-new" aria-selected="true">New hook</button>
+    <button role="tab" id="tab-read" aria-controls="panel-read" aria-selected="false">Read a deployed hook</button>
+  </div>
+
+  <div id="panel-new" role="tabpanel" aria-labelledby="tab-new" class="grid">
+    <div>
+      <section class="card">
+        <div class="note">Every setting is fixed when the hook is deployed. There is no owner and nothing can be changed later: a different setting is a new hook at a new address, and a new pool.</div>
+        <h2>Pool and base fee</h2>
+        <div class="row">
+          <div><label for="chain">Chain</label><select id="chain"></select></div>
+          <div><label for="baseFee">Base fee (pips)</label><input id="baseFee" inputmode="numeric" value="1618"><div class="hint" id="baseFeePct"></div></div>
+        </div>
+        <label for="poolManager">v4 PoolManager</label>
+        <input id="poolManager" class="addr" spellcheck="false" autocomplete="off">
+        <div class="hint">Filled for the chains this module has checked. For another chain, paste Uniswap's PoolManager address.</div>
+      </section>
+
+      <section class="card">
+        <h2>Recognised holdings</h2>
+        <p class="hint" style="margin:-6px 0 12px">A swapper who meets several pays the lowest of their fees. List one token twice with a larger balance and a smaller fee to make a ladder. Up to four.</p>
+        <div id="holdings"></div>
+        <div class="actions">
+          <button class="btn quiet" id="addHolding" type="button">Add a holding</button>
+          <button class="btn quiet" id="golden" type="button">Use the golden ladder</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Who is the swapper</h2>
+        <div class="check" style="margin-bottom:12px"><input type="checkbox" id="deployRouter" checked><label for="deployRouter">Deploy a HolderSwapRouter with the hook and trust it</label></div>
+        <label for="routers">Other trusted routers (one address per line, optional)</label>
+        <input id="routers" class="addr" spellcheck="false" autocomplete="off" placeholder="0x…">
+        <div class="hint">A trusted router is asked who called it, and believed. At most three in all.</div>
+        <div class="row" style="margin-top:14px">
+          <div><label for="registry">ERC-6551 registry (optional)</label><input id="registry" class="addr" spellcheck="false" autocomplete="off" placeholder="0x…"></div>
+          <div><label for="implementation">Account implementation</label><input id="implementation" class="addr" spellcheck="false" autocomplete="off" placeholder="0x…"></div>
+        </div>
+        <div class="hint">With both set, the token-bound account of an NFT meets a holding whose least balance is 1.</div>
+      </section>
+    </div>
+
+    <div>
+      <section class="card" aria-live="polite">
+        <h2>Checks</h2>
+        <ul class="msgs" id="msgs"></ul>
+      </section>
+      <section class="card">
+        <h2>What a swap pays</h2>
+        <table><thead><tr><th>Swapper</th><th class="num">Fee</th><th class="num">Saves</th></tr></thead><tbody id="ladder"></tbody></table>
+      </section>
+      <section class="card">
+        <h2>Deploy file</h2>
+        <pre id="configOut" aria-label="Settings file"></pre>
+        <div class="actions" style="margin-bottom:12px">
+          <button class="btn" id="download" type="button">Download hook.json</button>
+          <button class="btn quiet" id="copy" type="button">Copy</button>
+        </div>
+        <label>Then, from <span class="mono">modules/uniswap/hook</span></label>
+        <pre id="cmd"></pre>
+        <div class="hint">This simulates and sends nothing. The owner adds a signer and <span class="mono">--broadcast</span> when they decide to deploy.</div>
+      </section>
+    </div>
+  </div>
+
+  <div id="panel-read" role="tabpanel" aria-labelledby="tab-read" hidden>
+    <section class="card">
+      <h2>Read a deployed hook</h2>
+      <div class="row">
+        <div><label for="rpc">RPC URL</label><input id="rpc" spellcheck="false" autocomplete="off" value="https://sepolia.unichain.org"></div>
+        <div><label for="hookAddr">Hook address</label><input id="hookAddr" class="addr" spellcheck="false" autocomplete="off" placeholder="0x…"></div>
+      </div>
+      <div class="actions"><button class="btn" id="read" type="button">Read settings</button></div>
+      <div class="status" id="readStatus" role="status"></div>
+      <div id="readOut" hidden>
+        <table><tbody id="readTable"></tbody></table>
+        <h2 style="margin-top:18px">Holdings</h2>
+        <table><thead><tr><th>#</th><th>Token</th><th class="num">Least balance (base units)</th><th class="num">Fee</th></tr></thead><tbody id="readHoldings"></tbody></table>
+        <div class="actions" style="margin-top:14px"><button class="btn quiet" id="useRead" type="button">Start a new hook from these settings</button></div>
+      </div>
+    </section>
+    <section class="card" id="whoCard" hidden>
+      <h2>What would an address pay?</h2>
+      <div class="row">
+        <div><label for="who">Address</label><input id="who" class="addr" spellcheck="false" autocomplete="off" placeholder="0x…"></div>
+      </div>
+      <div class="actions"><button class="btn" id="ask" type="button">Ask the hook</button></div>
+      <div class="status" id="whoStatus" role="status"></div>
+      <div class="hint">This is the fee for that address as the swapper. Through a router the hook does not trust, the router itself is judged.</div>
+    </section>
+  </div>
+</main>
+
+<script type="module">
+import * as L from '../export/hook-logic.mjs';
+
+const $ = (id) => document.getElementById(id);
+const el = (tag, attrs = {}, text) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); if (text !== undefined) e.textContent = text; return e; };
+const short = (a) => `${a.slice(0, 8)}…${a.slice(-6)}`;
+
+// ── state: holdings as the form shows them (whole tokens + decimals), converted on every change ──
+let rows = [];
+const golden = () => { const t = rows[0]?.token || ''; rows = [{ token: t, amount: '1', decimals: 18, fee: 1000 }, { token: t, amount: '1000', decimals: 18, fee: 618 }]; $('baseFee').value = L.GOLDEN.base; };
+
+function settings() {
+  const parseErrs = [];
+  const holdings = rows.map((r, i) => {
+    let minBalance = '0';
+    try { minBalance = L.toBaseUnits(r.amount, Number(r.decimals)).toString(); } catch (e) { parseErrs.push(`holding ${i + 1}: ${e.message}`); }
+    return { token: r.token.trim(), minBalance, fee: /^\d+$/.test(String(r.fee).trim()) ? Number(r.fee) : NaN };
+  });
+  const base = $('baseFee').value.trim();
+  return { parseErrs, s: {
+    poolManager: $('poolManager').value.trim(), baseFee: /^\d+$/.test(base) ? Number(base) : NaN, holdings,
+    accountRegistry: $('registry').value.trim() || L.ZERO, accountImplementation: $('implementation').value.trim() || L.ZERO,
+    trustedRouters: $('routers').value.split(/[\s,]+/).filter(Boolean), deployRouter: $('deployRouter').checked,
+  } };
+}
+
+function drawHoldings() {
+  const box = $('holdings'); box.replaceChildren();
+  rows.forEach((r, i) => {
+    const fs = el('fieldset'); fs.append(el('legend', {}, `Holding ${i + 1}`));
+    const g = el('div', { class: 'holding-grid' });
+    const field = (label, key, attrs) => {
+      const id = `h${i}-${key}`, w = el('div');
+      w.append(el('label', { for: id }, label));
+      const inp = el('input', { id, value: r[key], spellcheck: 'false', autocomplete: 'off', ...attrs });
+      inp.addEventListener('input', () => { rows[i][key] = inp.value; render(); });
+      w.append(inp); return w;
+    };
+    g.append(field('Token address', 'token', { class: 'addr', placeholder: '0x…' }), field('Least balance (whole tokens)', 'amount', { inputmode: 'decimal' }),
+      field('Decimals', 'decimals', { inputmode: 'numeric' }), field('Fee (pips)', 'fee', { inputmode: 'numeric' }));
+    fs.append(g);
+    const foot = el('div', { class: 'actions', style: 'margin-top:8px;justify-content:space-between;align-items:center' });
+    foot.append(el('span', { class: 'hint', id: `h${i}-pct` }));
+    const rm = el('button', { class: 'btn quiet', type: 'button' }, 'Remove'); rm.disabled = rows.length === 1;
+    rm.addEventListener('click', () => { rows.splice(i, 1); drawHoldings(); render(); });
+    foot.append(rm); fs.append(foot); box.append(fs);
+  });
+  $('addHolding').disabled = rows.length >= L.MAX_HOLDINGS;
+}
+
+let currentJson = null;
+function render() {
+  const { s, parseErrs } = settings();
+  const { errors, warnings } = L.validateSettings(s);
+  const all = [...parseErrs, ...errors];
+  $('baseFeePct').textContent = Number.isInteger(s.baseFee) ? `${L.pipsToPercent(s.baseFee)} of each swap` : '';
+  rows.forEach((r, i) => { const n = Number(r.fee), p = $(`h${i}-pct`); if (p) p.textContent = Number.isInteger(n) && /^\d+$/.test(String(r.fee).trim()) ? `Pays ${L.pipsToPercent(n)}` : ''; });
+
+  const msgs = $('msgs'); msgs.replaceChildren();
+  all.forEach((m) => msgs.append(el('li', { class: 'err' }, m)));
+  warnings.forEach((m) => msgs.append(el('li', { class: 'warn' }, m)));
+  if (!all.length) msgs.append(el('li', { class: 'fine' }, 'The constructor will accept these settings.'));
+
+  const ladder = $('ladder'); ladder.replaceChildren();
+  const line = (who, fee) => { const tr = el('tr'); tr.append(el('td', {}, who), el('td', { class: 'num' }, L.pipsToPercent(fee)), el('td', { class: 'num' }, fee < s.baseFee ? `${Math.round((1 - fee / s.baseFee) * 100)}%` : '—')); ladder.append(tr); };
+  if (!all.length) {
+    line('Anyone', s.baseFee);
+    s.holdings.forEach((h, i) => line(`Holds ${rows[i].amount} or more of ${short(h.token)}`, L.feeFor(s, s.holdings.map((x) => (x.token.toLowerCase() === h.token.toLowerCase() ? h.minBalance : 0)))));
+  }
+
+  currentJson = all.length ? null : JSON.stringify(L.toConfigJson(s), null, 2);
+  $('configOut').textContent = currentJson ?? 'Fix the items under Checks to get the file.';
+  $('download').disabled = $('copy').disabled = !currentJson;
+  const chain = L.POOL_MANAGERS[$('chain').value];
+  $('cmd').textContent = `HOOK_CONFIG=config/hook.json forge script script/DeployHolderFeeHook.s.sol \\\n  --rpc-url ${chain ? chain.rpc : '<rpc>'} --sender <the deployer's address>`;
+}
+
+// ── wiring: new hook ──
+const chainSel = $('chain');
+for (const [id, c] of Object.entries(L.POOL_MANAGERS)) chainSel.append(el('option', { value: id }, `${c.name} (${id})`));
+chainSel.append(el('option', { value: '' }, 'Another chain'));
+chainSel.value = '1301';
+const setChain = () => { const c = L.POOL_MANAGERS[chainSel.value]; if (c) { $('poolManager').value = c.poolManager; $('rpc').value = c.rpc; } render(); };
+chainSel.addEventListener('change', setChain);
+for (const id of ['baseFee', 'poolManager', 'routers', 'registry', 'implementation', 'deployRouter']) $(id).addEventListener('input', render);
+$('addHolding').addEventListener('click', () => { rows.push({ token: rows[0]?.token || '', amount: '1', decimals: 18, fee: '' }); drawHoldings(); render(); });
+$('golden').addEventListener('click', () => { golden(); drawHoldings(); render(); });
+$('download').addEventListener('click', () => { if (!currentJson) return; const a = el('a', { href: URL.createObjectURL(new Blob([currentJson + '\n'], { type: 'application/json' })), download: 'hook.json' }); a.click(); URL.revokeObjectURL(a.href); });
+$('copy').addEventListener('click', async () => { if (!currentJson) return; await navigator.clipboard.writeText(currentJson); $('copy').textContent = 'Copied'; setTimeout(() => { $('copy').textContent = 'Copy'; }, 1500); });
+
+// ── tabs ──
+const tabs = { new: [$('tab-new'), $('panel-new')], read: [$('tab-read'), $('panel-read')] };
+const show = (name) => { for (const [k, [t, p]] of Object.entries(tabs)) { t.setAttribute('aria-selected', String(k === name)); p.hidden = k !== name; } };
+tabs.new[0].addEventListener('click', () => show('new')); tabs.read[0].addEventListener('click', () => show('read'));
+
+// ── read a deployed hook (eth_call only) ──
+async function ethCall(rpc, to, data) {
+  const res = await fetch(rpc, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_call', params: [{ to, data }, 'latest'] }) });
+  if (!res.ok) throw new Error(`the RPC answered ${res.status}`);
+  const j = await res.json();
+  if (j.error) throw new Error(j.error.message || 'the call reverted');
+  if (!j.result || j.result === '0x') throw new Error('no answer: there is no HolderFeeHook at that address on this chain');
+  return j.result;
+}
+let lastRead = null;
+$('read').addEventListener('click', async () => {
+  const rpc = $('rpc').value.trim(), hook = $('hookAddr').value.trim(), st = $('readStatus');
+  $('readOut').hidden = true; $('whoCard').hidden = true; st.className = 'status';
+  if (!/^https?:\/\//.test(rpc)) { st.className = 'status bad'; st.textContent = 'Enter an http(s) RPC URL.'; return; }
+  if (!L.isAddress(hook)) { st.className = 'status bad'; st.textContent = 'Enter the hook\'s address (0x and 40 hex characters).'; return; }
+  st.textContent = 'Reading…';
+  try {
+    const s = await L.readHook((data) => ethCall(rpc, hook, data));
+    lastRead = s;
+    const t = $('readTable'); t.replaceChildren();
+    const kv = (k, v, cls) => { const tr = el('tr'); tr.append(el('th', {}, k), el('td', cls ? { class: cls } : {}, v)); t.append(tr); };
+    kv('Base fee', `${s.baseFee} pips (${L.pipsToPercent(s.baseFee)})`);
+    kv('PoolManager', s.poolManager, 'addr');
+    kv('Trusted routers', s.trustedRouters.length ? s.trustedRouters.join('\n') : 'none', 'addr');
+    kv('ERC-6551 registry', /^0x0{40}$/.test(s.accountRegistry) ? 'not set' : s.accountRegistry, 'addr');
+    kv('Address flags', L.hasHookFlags(hook) ? '0x1080: afterInitialize and beforeSwap' : 'not this module\'s flags');
+    const h = $('readHoldings'); h.replaceChildren();
+    s.holdings.forEach((x, i) => { const tr = el('tr'); tr.append(el('td', {}, String(i + 1)), el('td', { class: 'addr' }, x.token), el('td', { class: 'num' }, x.minBalance), el('td', { class: 'num' }, `${x.fee} (${L.pipsToPercent(x.fee)})`)); h.append(tr); });
+    $('readOut').hidden = false; $('whoCard').hidden = false; st.className = 'status good'; st.textContent = 'Read from the chain. These settings cannot change.';
+  } catch (e) { st.className = 'status bad'; st.textContent = `Could not read the hook: ${e.message}. Check the address and the RPC URL, then try again.`; }
+});
+$('ask').addEventListener('click', async () => {
+  const who = $('who').value.trim(), st = $('whoStatus'); st.className = 'status';
+  if (!L.isAddress(who)) { st.className = 'status bad'; st.textContent = 'Enter an address (0x and 40 hex characters).'; return; }
+  st.textContent = 'Asking…';
+  try {
+    const fee = Number(L.decodeUint(await ethCall($('rpc').value.trim(), $('hookAddr').value.trim(), L.callData('feeForSwapper', who))));
+    st.className = 'status good';
+    st.textContent = fee < lastRead.baseFee ? `${fee} pips (${L.pipsToPercent(fee)}): a recognised holding.` : `${fee} pips (${L.pipsToPercent(fee)}): the base fee.`;
+  } catch (e) { st.className = 'status bad'; st.textContent = `Could not ask the hook: ${e.message}`; }
+});
+$('useRead').addEventListener('click', () => {
+  if (!lastRead) return;
+  $('baseFee').value = lastRead.baseFee; $('poolManager').value = lastRead.poolManager; chainSel.value = Object.keys(L.POOL_MANAGERS).find((k) => L.POOL_MANAGERS[k].poolManager.toLowerCase() === lastRead.poolManager.toLowerCase()) ?? '';
+  rows = lastRead.holdings.map((h) => ({ token: h.token, amount: h.minBalance, decimals: 0, fee: h.fee }));
+  $('routers').value = lastRead.trustedRouters.join(' '); $('deployRouter').checked = false;
+  $('registry').value = /^0x0{40}$/.test(lastRead.accountRegistry) ? '' : lastRead.accountRegistry;
+  $('implementation').value = /^0x0{40}$/.test(lastRead.accountImplementation) ? '' : lastRead.accountImplementation;
+  drawHoldings(); show('new'); render();
+});
+
+golden(); drawHoldings(); setChain();
+</script>
+</body>
+</html>
