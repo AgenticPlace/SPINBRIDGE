@@ -83,12 +83,17 @@ struct Message { uint256 srcChainId; address srcBridge; uint256 dstChainId; addr
 `SpinXERC20Factory`, `SpinXERC20` and `SpinBridge` are deployed by CREATE2 through the keyless
 deployer `0x4e59b44847b379578588920cA78FbF26c0B4956C` (forge's default, pre-deployed on anvil, present
 on all 9 rail chains — see `deploy/spinbridge-legs.json`). The address is a pure function of
-`(SALT_TAG, initcode)`, and initcode = one **london** artifact + `(owner, feeCollector, attesters,
+`(SALT_TAG, initcode)`, and initcode = one **london** artifact + `(owner, attesters,
 threshold)`. Keep those identical on every chain and the peer bridge/peer token *are* your own
 addresses (the deploy script wires `setPeer(cid, self)` / `setRoute(token, cid, token)`).
 
 The token salt is additionally bound to the **deployer** and the **symbol** inside the factory so nobody
 can pre-claim our token address on a chain we have not reached yet.
+
+A second token path goes through the Create3d factory (`SpinXERC20Create3dFactory`, `script/DeployToken.s.sol`):
+there the address depends on the deployer, the salt tag, the symbol and the decimals, and not on the build, the
+name or the owner. It needs PUSH0 (a `shanghai` build), so it sits beside the `london` path and does not replace
+it. See [`TOKEN_DEPLOY.md`](TOKEN_DEPLOY.md).
 
 ## Non-goals (v1)
 

@@ -42,9 +42,9 @@ case "$ASSET" in
   xwar) export TOKEN_NAME="SPIN xwAR" TOKEN_SYMBOL=xwAR TOKEN_DECIMALS=12 MINT_LIMIT=1000000000000000 BURN_LIMIT=1000000000000000; CANON=deploy-mock-war ;;
   *) echo "unknown ASSET=$ASSET"; exit 1 ;;
 esac
-PEER_CHAIN_IDS=$CB,$CC CANONICAL=$CANON forge script script/DeploySpinBridge.s.sol --rpc-url $A --unlocked --sender $A0 --broadcast -q > "$WORK/deploy-a.log" 2>&1 || { tail -20 "$WORK/deploy-a.log"; exit 1; }
-PEER_CHAIN_IDS=$CA CANONICAL=none forge script script/DeploySpinBridge.s.sol --rpc-url $B --unlocked --sender $A0 --broadcast -q > "$WORK/deploy-b.log" 2>&1 || { tail -20 "$WORK/deploy-b.log"; exit 1; }
-PEER_CHAIN_IDS=$CA CANONICAL=none forge script script/DeploySpinBridge.s.sol --rpc-url $C --unlocked --sender $A0 --broadcast -q > "$WORK/deploy-c.log" 2>&1 || { tail -20 "$WORK/deploy-c.log"; exit 1; }
+PEER_CHAIN_IDS=$CB,$CC CANONICAL=$CANON forge script script/DeploySpinBridge.s.sol --rpc-url $A --unlocked --sender $A0 --slow --broadcast -q > "$WORK/deploy-a.log" 2>&1 || { tail -20 "$WORK/deploy-a.log"; exit 1; }
+PEER_CHAIN_IDS=$CA CANONICAL=none forge script script/DeploySpinBridge.s.sol --rpc-url $B --unlocked --sender $A0 --slow --broadcast -q > "$WORK/deploy-b.log" 2>&1 || { tail -20 "$WORK/deploy-b.log"; exit 1; }
+PEER_CHAIN_IDS=$CA CANONICAL=none forge script script/DeploySpinBridge.s.sol --rpc-url $C --unlocked --sender $A0 --slow --broadcast -q > "$WORK/deploy-c.log" 2>&1 || { tail -20 "$WORK/deploy-c.log"; exit 1; }
 python3 - "$CA" "$CB" "$CC" <<'PY'
 import json, sys
 a, b, c = (json.load(open(f"deployments/{x}.json")) for x in sys.argv[1:])

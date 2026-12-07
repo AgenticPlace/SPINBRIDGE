@@ -67,7 +67,7 @@ The scripts name accounts by index and anvil signs for its own:
 
 ```bash
 . scripts/anvil-accounts.sh && anvil_accounts http://127.0.0.1:8545        # ACC[0..9], read from the node
-forge script … --unlocked --sender "${ACC[0]}" --broadcast
+forge script … --unlocked --sender "${ACC[0]}" --slow --broadcast   # --slow: in nonce order, or anvil can hang
 cast send … --unlocked --from "${ACC[1]}"
 SPINBRIDGE_ATTESTER_ACCOUNTS="${ACC[5]},${ACC[6]},${ACC[7]}" SPINBRIDGE_RELAYER_ACCOUNT="${ACC[3]}" \
   node relayer/relayer.mjs --once --role both --live

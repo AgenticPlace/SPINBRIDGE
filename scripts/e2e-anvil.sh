@@ -44,9 +44,9 @@ case "$ASSET" in
   *) echo "unknown ASSET=$ASSET (xsci|xwar)"; exit 1 ;;
 esac
 echo "▶ deploying on A (canonical chain: $ASSET mock canonical + lockbox, $TOKEN_DECIMALS dec)"
-PEER_CHAIN_IDS=$CHAIN_B CANONICAL=$CANON forge script script/DeploySpinBridge.s.sol --rpc-url "$RPC_A" --unlocked --sender $A0 --broadcast -q 2>&1 | grep -E '\(deployed\)|\(live\)|canonical|wAR|wired|wrote|Error|revert' || true
+PEER_CHAIN_IDS=$CHAIN_B CANONICAL=$CANON forge script script/DeploySpinBridge.s.sol --rpc-url "$RPC_A" --unlocked --sender $A0 --slow --broadcast -q 2>&1 | grep -E '\(deployed\)|\(live\)|canonical|wAR|wired|wrote|Error|revert' || true
 echo "▶ deploying on B (remote chain)"
-PEER_CHAIN_IDS=$CHAIN_A CANONICAL=none        forge script script/DeploySpinBridge.s.sol --rpc-url "$RPC_B" --unlocked --sender $A0 --broadcast -q 2>&1 | grep -E '\(deployed\)|\(live\)|wired|wrote|Error|revert' || true
+PEER_CHAIN_IDS=$CHAIN_A CANONICAL=none        forge script script/DeploySpinBridge.s.sol --rpc-url "$RPC_B" --unlocked --sender $A0 --slow --broadcast -q 2>&1 | grep -E '\(deployed\)|\(live\)|wired|wrote|Error|revert' || true
 
 mkdir -p "$WORK/deployments-$ASSET" && cp "deployments/$CHAIN_A.json" "deployments/$CHAIN_B.json" "$WORK/deployments-$ASSET/"
 
@@ -56,8 +56,9 @@ RPC_A=$RPC_A RPC_B=$RPC_B CHAIN_A=$CHAIN_A CHAIN_B=$CHAIN_B node scripts/e2e.mjs
 
 echo "▶ SDK live tests (JS, then Python if pytest is available)"
 RPC_A=$RPC_A RPC_B=$RPC_B CHAIN_A=$CHAIN_A CHAIN_B=$CHAIN_B node sdk/js/sdk.test.mjs
-if python3 -c "import pytest, httpx" 2>/dev/null; then
-  SPINBRIDGE_E2E=1 RPC_A=$RPC_A RPC_B=$RPC_B CHAIN_A=$CHAIN_A CHAIN_B=$CHAIN_B python3 -m pytest sdk/python -q
+PY="${PYTHON:-python3}"
+if "$PY" -c "import pytest, httpx" 2>/dev/null; then
+  SPINBRIDGE_E2E=1 RPC_A=$RPC_A RPC_B=$RPC_B CHAIN_A=$CHAIN_A CHAIN_B=$CHAIN_B "$PY" -m pytest sdk/python -q
 else
   echo "(python pytest/httpx not available — skipping Python SDK live test)"
 fi

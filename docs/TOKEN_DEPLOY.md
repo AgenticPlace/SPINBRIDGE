@@ -145,6 +145,13 @@ laptop, and each hex digit multiplies the work by 16: four digits take under a m
 | one address on two chains with different names and owners; routes and lockbox wired; a second run sends nothing | `scripts/e2e-token-anvil.sh` |
 | a mined salt is reproducible, good for one deployer, and the token deploys at the address it promised | selftest, `scripts/e2e-token-anvil.sh` |
 
+## Signing
+
+`token-deploy.mjs` and `token-vanity.mjs` never sign. `DeployToken.s.sol` signs with whatever forge is given:
+`--ledger` or `--account <keystore>` on a public network, and `--unlocked --sender <account>` on a local anvil,
+where the node signs for its own dev account. No private key is written in this repository, and
+`scripts/no-keys.mjs` keeps it so.
+
 ## What a deployer must know
 
 - **The key is the address.** Lose the deployer key and the family cannot reach a new chain at its address.

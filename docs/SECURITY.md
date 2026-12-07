@@ -51,14 +51,24 @@ that refill linearly over 24 h. Owner-set, issuer-controlled, and independent of
   opIds (the relayer state file lists them with reasons).
 * **xERC20 lockbox is unlimited by design.** Only register a lockbox over the *genuine* canonical asset;
   the factory now enforces token-owner-only, once.
-* **Not audited.** The release gate (`scripts/release-gate.sh`, green 11/11) is evidence, not an audit. It covers:
-  - 52 forge tests, including 3 × 512-run fuzz properties;
+* **Not audited.** The release gate (`scripts/release-gate.sh`, green 15/15) is evidence, not an audit. It covers:
+  - 52 forge tests, including 3 × 512-run fuzz properties, and 14 for the Create3d token path;
   - Slither, with 0 High and 2 Medium, both triaged as false positives in `contracts/slither-triage.json`;
-  - 59 relayer self-tests and 7 anvil send tests;
-  - the 34-assertion two-chain e2e for both asset families;
+  - 61 relayer self-tests and 7 anvil send tests;
+  - the 34-assertion two-chain e2e for both asset families, and the 32-assertion token e2e;
+  - a check that no private key is written in the repository;
   - a three-chain testnet rehearsal on forks.
 
   Commission a professional review before any value goes live.
+* **Keys.** No private key is written in this repository (`scripts/no-keys.mjs`, in the gate and CI). Local runs
+  let anvil sign for its own dev accounts. The relayer takes keys from the environment, or takes addresses only
+  (`SPINBRIDGE_ATTESTER_ACCOUNTS`, `SPINBRIDGE_RELAYER_ACCOUNT`) and asks the node at the destination's rpc to
+  sign; it recovers each returned signature and pools it only if it is the named account's. In that mode the rpc
+  is trusted with the key, so it must be a node or signer you run. Earlier commits in the history still contain
+  anvil's public dev keys; they guard nothing.
+* **The Create3d token path** trusts the Create3d factory at the address given: the token factory refuses one
+  whose runtime code hash is not the canonical one. An address there depends on the deployer and the salt, not on
+  the code, so `deploy/token-deploy.mjs` compares the deployed code across chains ([TOKEN_DEPLOY.md](TOKEN_DEPLOY.md)).
 * **Gas spikes** cannot strand the relayer. Deliveries start at the node's fees and are replaced with the same nonce
   at +15 % every ~6 blocks, never past a chain's `maxGasGwei`. A delivery left pending resumes on the same nonce on
   the next pass, so a second competing delivery is never sent (`relayer/send.mjs`).

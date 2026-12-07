@@ -72,8 +72,10 @@ Env inputs (identical on every chain for identical addresses):
 | `CANONICAL` | `none` · `deploy-mock` (18-dec fixed-supply mock) · `deploy-mock-war` (12-dec mock) · `0x…` | `none` |
 | `MOCK_HOLDER` | who gets the mock's genesis supply | broadcaster |
 
-Per chain: `forge script script/DeploySpinBridge.s.sol --rpc-url <rpc> --private-key $PK --broadcast`
-(or `--ledger`). The script predicts each address, deploys only what is missing (idempotent), reverts on
+Per chain: `forge script script/DeploySpinBridge.s.sol --rpc-url <rpc> --ledger --sender <owner> --broadcast`
+(or `--account <keystore name>`). A key never goes on a command line. On a local anvil the node signs:
+`--unlocked --sender <account> --slow` (`scripts/anvil-accounts.sh`; without `--slow` the burst can reach
+anvil out of nonce order and hang). The script predicts each address, deploys only what is missing (idempotent), reverts on
 drift, wires `setLimits`/`setPeer`/`setRoute`/`setLockbox` when `OWNER == broadcaster`, and writes
 `contracts/deployments/<chainId>.json`.
 
@@ -122,6 +124,7 @@ operator key there.
 3. `node deploy/deploy-multichain.mjs` → every leg `live` at the same addresses.
 4. Owner: `transferOwnership(multisig)` on each bridge and token → multisig `acceptOwnership` (2-step).
 5. Start ≥ threshold attesters (`relayer.mjs --role attester`) and one or more relayers (`--role relayer
-   --live`) with keys in env only; keep the guardian hot.
+   --live`) with keys in env only, or with addresses only and a signer you run behind the rpc
+   ([RELAYER.md](RELAYER.md) §Signing without a key in the process); keep the guardian hot.
 6. Verify source on each explorer; record addresses in this file and in `spinbridge-legs.json`.
 7. Professional audit before opening limits above trivial amounts.
