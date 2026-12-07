@@ -60,6 +60,8 @@ jobs:
           node-version: ${{ matrix.node }}
       - name: install ethers v6 for the relayer resolver (no vendored copy in CI)
         run: cd relayer && npm install
+      - name: no private key written in the repository
+        run: node scripts/no-keys.mjs
       - run: node relayer/selftest.mjs
       - run: node deploy/token-selftest.mjs
       - run: test -f sdk/js/selftest.mjs && node sdk/js/selftest.mjs || echo "sdk/js not present yet"

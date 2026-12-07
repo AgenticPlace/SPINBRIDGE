@@ -26,6 +26,7 @@ step "forge build + test (unit + 512-run fuzz)" 0 'cd contracts && forge build >
 step "forge test, Create3d token path (shanghai profile)" 0 'cd contracts && FOUNDRY_PROFILE=create3d forge test > "$LOGS/forge-create3d.txt" 2>&1; grep -E "tests passed" "$LOGS/forge-create3d.txt" | tail -1; grep -Eq "tests passed, 0 failed" "$LOGS/forge-create3d.txt"'
 step "token selftest (Create3d address vectors)" 0 'node deploy/token-selftest.mjs > "$LOGS/token-selftest.txt" 2>&1; tail -1 "$LOGS/token-selftest.txt"; grep -q " 0 failed" "$LOGS/token-selftest.txt"'
 step "slither: High/Medium triaged" 0 'python3 scripts/slither_gate.py'
+step "no private key written in the repository" 0 'node scripts/no-keys.mjs > "$LOGS/no-keys.txt" 2>&1; tail -1 "$LOGS/no-keys.txt"; grep -q ": 0 key(s) found" "$LOGS/no-keys.txt"'
 step "relayer selftest" 0 'node relayer/selftest.mjs > "$LOGS/selftest.txt" 2>&1; tail -1 "$LOGS/selftest.txt"; grep -q " 0 failed" "$LOGS/selftest.txt"'
 step "relayer: deliveries that land (anvil, mining off)" 0 'node relayer/send.anvil.mjs > "$LOGS/send.txt" 2>&1; tail -1 "$LOGS/send.txt"; grep -q " 0 failed" "$LOGS/send.txt"'
 step "SDK JS selftest" 0 'node sdk/js/selftest.mjs > "$LOGS/sdkjs.txt" 2>&1; tail -1 "$LOGS/sdkjs.txt"'

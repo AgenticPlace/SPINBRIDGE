@@ -16,6 +16,8 @@
  *   CONFIG=./config.json node relayer.mjs --live   # EXECUTE (needs env keys)
  *
  * Keys via env ONLY: SPINBRIDGE_ATTESTER_PKS (comma list) and SPINBRIDGE_RELAYER_PK. Never in config.
+ * Or no key at all in this process: SPINBRIDGE_ATTESTER_ACCOUNTS / SPINBRIDGE_RELAYER_ACCOUNT name addresses whose
+ * keys the node at each chain's rpc holds, and the node signs (local anvil runs work this way).
  * The pool is a plain JSON file so N independent attester processes can share it through any
  * transport (file sync, HTTP, a queue) — the relayer only needs (message, epoch, {signer: sig}).
  * Decision logic is the pure, unit-tested relay-logic.mjs.
@@ -23,7 +25,7 @@
 import { readFileSync, writeFileSync, existsSync, renameSync } from 'fs';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
-import { JsonRpcProvider, Wallet, Contract, getAddress, ZeroAddress } from './ethers.mjs';
+import { JsonRpcProvider, Wallet, Contract, getAddress, ZeroAddress, verifyTypedData } from './ethers.mjs';
 import { sendUntilMined } from './send.mjs';
 import {
   TYPES, domainFor, typedValue, digest, opIdOf, normalizeMessage, messageToJson, planDeliver, validateConfig, nextCursor, gasGate,
@@ -82,20 +84,37 @@ async function main() {
     const provider = new JsonRpcProvider(c.rpc, c.chainId, { staticNetwork: true, cacheTimeout: -1 }) // cacheTimeout -1: instamine chains (anvil) outrun ethers' 250ms perform cache;
     chains.set(c.chainId, { ...c, provider, bridge: new Contract(getAddress(c.bridge), BRIDGE_ABI, provider) });
   }
-  const attesterKeys = (process.env.SPINBRIDGE_ATTESTER_PKS || '').split(',').map((s) => s.trim()).filter(Boolean);
-  const attesters = attesterKeys.map((k) => new Wallet(k));
+  const list = (v) => (v || '').split(',').map((s) => s.trim()).filter(Boolean);
+  // An attester is {address, sign(dst, domain, types, value)}. Two ways to sign, never both needed:
+  //   SPINBRIDGE_ATTESTER_PKS       keys in this process's environment
+  //   SPINBRIDGE_ATTESTER_ACCOUNTS  addresses only: the node at the destination's rpc holds the key and signs
+  //                                 (eth_signTypedData_v4). The signature is checked here before it is pooled.
+  const attesters = [
+    ...list(process.env.SPINBRIDGE_ATTESTER_PKS).map((k) => { const w = new Wallet(k); return { address: w.address, sign: (_dst, d, t, v) => w.signTypedData(d, t, v) }; }),
+    ...list(process.env.SPINBRIDGE_ATTESTER_ACCOUNTS).map((a) => {
+      const address = getAddress(a);
+      return { address, sign: async (dst, d, t, v) => {
+        const sig = await (await dst.provider.getSigner(address)).signTypedData(d, t, v);
+        if (verifyTypedData(d, t, v, sig) !== address) throw new Error(`the node on ${dst.chainId} did not sign as ${address}`);
+        return sig;
+      } };
+    }),
+  ];
+  // The relayer: SPINBRIDGE_RELAYER_PK (a key here) or SPINBRIDGE_RELAYER_ACCOUNT (the node signs, eth_sendTransaction).
   const relayerKey = process.env.SPINBRIDGE_RELAYER_PK;
+  const relayerAccount = process.env.SPINBRIDGE_RELAYER_ACCOUNT ? getAddress(process.env.SPINBRIDGE_RELAYER_ACCOUNT) : null;
+  const relayerSigner = relayerKey ? (dst) => new Wallet(relayerKey, dst.provider) : relayerAccount ? (dst) => dst.provider.getSigner(relayerAccount) : null;
   const doAttest = ROLE === 'attester' || ROLE === 'both';
   const doRelay = ROLE === 'relayer' || ROLE === 'both';
 
-  log(`SPINBRIDGE relayer role=${ROLE} mode=${LIVE ? 'LIVE' : 'DRY-RUN'} chains=${[...chains.keys()].join(',')} threshold=${cfg.threshold} attesterKeys=${attesters.length}`);
-  if (doAttest && attesters.length === 0) log('WARN: attester role with no SPINBRIDGE_ATTESTER_PKS — will only observe');
-  if (doRelay && LIVE && !relayerKey) throw new Error('--live relayer needs SPINBRIDGE_RELAYER_PK');
+  log(`SPINBRIDGE relayer role=${ROLE} mode=${LIVE ? 'LIVE' : 'DRY-RUN'} chains=${[...chains.keys()].join(',')} threshold=${cfg.threshold} attesters=${attesters.length}`);
+  if (doAttest && attesters.length === 0) log('WARN: attester role with no SPINBRIDGE_ATTESTER_PKS or SPINBRIDGE_ATTESTER_ACCOUNTS — will only observe');
+  if (doRelay && LIVE && !relayerSigner) throw new Error('--live relayer needs SPINBRIDGE_RELAYER_PK or SPINBRIDGE_RELAYER_ACCOUNT');
 
   for (;;) {
     try {
       if (doAttest) await attestPass(cfg, st, chains, attesters);
-      if (doRelay) await relayPass(cfg, st, chains, relayerKey);
+      if (doRelay) await relayPass(cfg, st, chains, relayerSigner);
       saveState(cfg, st);
     } catch (e) {
       log('pass error:', e.message || e);
@@ -158,14 +177,14 @@ async function attestPass(cfg, st, chains, attesters) {
     for (const w of need) {
       const isA = await dst.bridge.isAttester(w.address);
       if (!isA) { log(`  ${w.address.slice(0, 10)} is not an attester on ${m.dstChainId} (epoch ${epoch}) — not signing ${opId.slice(0, 10)}`); continue; }
-      pool.sigs[w.address] = await w.signTypedData(domain, TYPES, value);
+      pool.sigs[w.address] = await w.sign(dst, domain, TYPES, value);
       log(`attested ${opId.slice(0, 10)} ${m.srcChainId}->${m.dstChainId} amount=${m.amount} epoch=${epoch} by ${w.address.slice(0, 10)} (${Object.keys(pool.sigs).length}/${cfg.threshold})`);
     }
   }
 }
 
 /** RELAYER: deliver every pooled opId that has a quorum under the destination's current epoch. */
-async function relayPass(cfg, st, chains, relayerKey) {
+async function relayPass(cfg, st, chains, relayerSigner) {
   const petrol = cfg.petrolstation ? await petrolLatest(cfg.petrolstation) : null;
   if (cfg.petrolstation) {
     if (!petrol) log(`petrolstation unreachable (${cfg.petrolstation}): delivering without gas data this pass`);
@@ -203,7 +222,7 @@ async function relayPass(cfg, st, chains, relayerKey) {
     const gas = gasGate(petrol, dst.chainId, capOf);
     if (gas.act === 'wait') { log(`wait ${opId.slice(0, 10)}: ${gas.reason} on ${dst.chainId} (petrolstation)`); continue; }
     if (!LIVE) { log(`DRY-RUN would deliver ${opId.slice(0, 10)} on ${dst.chainId} with ${plan.sigs.length} sigs [${plan.signers.map((s) => s.slice(0, 8)).join(',')}]`); continue; }
-    const signer = new Wallet(relayerKey, dst.provider);
+    const signer = await relayerSigner(dst);
     // a delivery that lands: replaced at +15% while not mined (never past maxGasGwei); one left pending resumes next pass
     st.pending = st.pending || {};
     const data = dst.bridge.interface.encodeFunctionData('deliver', [plan.message, plan.sigs]);

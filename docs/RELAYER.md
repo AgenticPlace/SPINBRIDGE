@@ -19,12 +19,13 @@ relayer/
 * **attester** — scans each configured chain's `SpinBridge.Sent` events (from `fromBlock`, honouring
   `confirmations`), verifies the destination would accept the message (peer, route, dstBridge, not yet
   delivered), reads the destination's `attesterEpoch`, checks `hashMessage` on-chain equals the local
-  digest, and signs the typed data with every key in `SPINBRIDGE_ATTESTER_PKS` that *is* an attester
+  digest, and signs the typed data with every key in `SPINBRIDGE_ATTESTER_PKS` (or account in
+  `SPINBRIDGE_ATTESTER_ACCOUNTS`) that *is* an attester
   on that destination. Signatures are appended to the pool in the state file. Every pass it also
   **re-attests** any pooled, undelivered message whose destination epoch moved (rotation recovery).
 * **relayer** — for every pooled opId with ≥ `threshold` signatures under the current epoch, runs
   `planDeliver` (the same checks `deliver` makes, so it never wastes gas), preflights with `eth_call`,
-  and — only with `--live` — submits `deliver` signed by `SPINBRIDGE_RELAYER_PK`. Anyone can relay.
+  and — only with `--live` — submits `deliver` signed by `SPINBRIDGE_RELAYER_PK` (or sent from `SPINBRIDGE_RELAYER_ACCOUNT`). Anyone can relay.
 
 Run them in one process (`--role both`, the e2e does this) or as separate processes/operators sharing
 the pool file through whatever transport you like — the relayer only needs `{message, epoch, sigs}`.
@@ -46,6 +47,33 @@ CONFIG=./relayer/config.json node relayer/relayer.mjs --once                    
 SPINBRIDGE_ATTESTER_PKS=0x..,0x.. node relayer/relayer.mjs --role attester       # sign only
 SPINBRIDGE_RELAYER_PK=0x.. node relayer/relayer.mjs --role relayer --live        # submit deliveries
 ```
+
+## Signing without a key in the process
+
+The relayer can sign two ways. Give it keys (`…_PKS`, `…_PK`), or give it **addresses only** and let the node
+at each chain's `rpc` sign:
+
+| env | what the node is asked | 
+|---|---|
+| `SPINBRIDGE_ATTESTER_ACCOUNTS=0x..,0x..` | `eth_signTypedData_v4`, on the destination chain's rpc |
+| `SPINBRIDGE_RELAYER_ACCOUNT=0x..` | `eth_sendTransaction`, on the destination chain's rpc |
+
+Every signature a node returns is recovered here and must be the named account's, or it is not pooled.
+The rpc must hold the account: a local anvil does, a public rpc does not.
+
+**This is how every local run in this repository signs, and why no private key is written in it.** Anvil's
+dev keys are public knowledge: anyone who starts anvil has them, so a file has no reason to carry them.
+The scripts name accounts by index and anvil signs for its own:
+
+```bash
+. scripts/anvil-accounts.sh && anvil_accounts http://127.0.0.1:8545        # ACC[0..9], read from the node
+forge script … --unlocked --sender "${ACC[0]}" --broadcast
+cast send … --unlocked --from "${ACC[1]}"
+SPINBRIDGE_ATTESTER_ACCOUNTS="${ACC[5]},${ACC[6]},${ACC[7]}" SPINBRIDGE_RELAYER_ACCOUNT="${ACC[3]}" \
+  node relayer/relayer.mjs --once --role both --live
+```
+In JavaScript: `await provider.getSigner(address)`. `node scripts/no-keys.mjs` (release gate, CI) fails the
+build if a dev key, or any key beside its own address, is written in the tree.
 
 ## Gas: the petrolstation, caps, and deliveries that land
 

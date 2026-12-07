@@ -13,13 +13,6 @@ RPC_A="http://127.0.0.1:$PORT_A"; RPC_B="http://127.0.0.1:$PORT_B"
 WORK="$HERE/.e2e"; mkdir -p "$WORK"
 for t in anvil forge cast node; do command -v $t >/dev/null || { echo "$t not found"; exit 1; }; done
 
-# anvil default accounts: 0 deployer, 1 alice (holds the mock canonical), 4 the token's owner on B, 5/6/7 attesters
-K0=0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80
-K1=0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d
-A0=0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266
-ALICE=0x70997970C51812dc3A010C7d01b50e0d17dc79C8
-A4=0x15d34AAf54267DB7D7c367839AAf71A00a2C6A65
-A5=0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc; A6=0x976EA74026E726554dB657fA54763abd0C3a0aa9; A7=0x14dC79964da2C08b23698B3D3cc7Ca32193d9955
 TAG=spinbridge.e2e.token.v1; SYMBOL=xE2E; LIMIT=1000000000000000000000
 
 pids=(); cleanup() { for p in "${pids[@]:-}"; do kill "$p" 2>/dev/null || true; done; }; trap cleanup EXIT
@@ -29,6 +22,10 @@ echo "▶ starting anvil A (chain $CHAIN_A :$PORT_A) and B (chain $CHAIN_B :$POR
 anvil --chain-id $CHAIN_A --port "$PORT_A" --silent > "$WORK/token-anvil-a.log" 2>&1 & pids+=($!)
 anvil --chain-id $CHAIN_B --port "$PORT_B" --silent > "$WORK/token-anvil-b.log" 2>&1 & pids+=($!)
 for rpc in "$RPC_A" "$RPC_B"; do for i in $(seq 1 50); do up "$rpc" && break; sleep 0.2; done; done
+# no key in this repository: anvil signs for its own accounts (scripts/anvil-accounts.sh)
+# accounts by index: 0 deployer, 1 alice (holds the mock canonical), 4 the token's owner on B, 5/6/7 attesters
+. "$HERE/anvil-accounts.sh"; anvil_accounts "$RPC_A"
+A0=${ACC[0]}; ALICE=${ACC[1]}; A4=${ACC[4]}; A5=${ACC[5]}; A6=${ACC[6]}; A7=${ACC[7]}
 
 PASS=0; FAIL=0
 ok() { PASS=$((PASS + 1)); echo "ok   $1"; }
@@ -45,7 +42,7 @@ rm -f deployments/$CHAIN_A.json deployments/$CHAIN_B.json deployments/$CHAIN_A.$
 echo "▶ a SpinBridge on each chain (the CREATE2 script; its own token is not used here)"
 for side in "A $RPC_A $CHAIN_B" "B $RPC_B $CHAIN_A"; do set -- $side
   SALT_TAG=$TAG ATTESTERS="$A5,$A6,$A7" THRESHOLD=2 PEER_CHAIN_IDS=$3 CANONICAL=none \
-    forge script script/DeploySpinBridge.s.sol --rpc-url "$2" --private-key $K0 --broadcast -q > "$WORK/token-bridge-$1.log" 2>&1 || { tail -20 "$WORK/token-bridge-$1.log"; exit 1; }
+    forge script script/DeploySpinBridge.s.sol --rpc-url "$2" --unlocked --sender $A0 --broadcast -q > "$WORK/token-bridge-$1.log" 2>&1 || { tail -20 "$WORK/token-bridge-$1.log"; exit 1; }
 done
 BRIDGE=$(j deployments/$CHAIN_A.json bridge)
 is "the bridge is at one address on both chains" "$BRIDGE" "$(j deployments/$CHAIN_B.json bridge)"
@@ -53,7 +50,7 @@ is "the bridge is at one address on both chains" "$BRIDGE" "$(j deployments/$CHA
 deploy_token() { # side rpc peer name owner canonical
   FOUNDRY_PROFILE=create3d SALT_TAG=$TAG TOKEN_NAME="$4" TOKEN_SYMBOL=$SYMBOL TOKEN_DECIMALS=18 OWNER=$5 CANONICAL=$6 MOCK_HOLDER=$ALICE \
     BRIDGE=$BRIDGE MINT_LIMIT=$LIMIT BURN_LIMIT=$LIMIT PEER_CHAIN_IDS=$3 \
-    forge script script/DeployToken.s.sol --rpc-url "$2" --private-key $K0 --broadcast > "$WORK/token-deploy-$1.log" 2>&1 || { tail -30 "$WORK/token-deploy-$1.log"; exit 1; }
+    forge script script/DeployToken.s.sol --rpc-url "$2" --unlocked --sender $A0 --broadcast > "$WORK/token-deploy-$1.log" 2>&1 || { tail -30 "$WORK/token-deploy-$1.log"; exit 1; }
   grep -E '\((deployed|live|placed, local chain)\)|mock|wired|TODO|wrote' "$WORK/token-deploy-$1.log" | sed 's/^/     /'
 }
 echo "▶ the token on A: canonical chain, owned by the broadcaster"
@@ -94,8 +91,8 @@ is "status on B" "$(j $WORK/token-status.json legs.1.status)" live
 is "the factory on chain is the build in out-create3d" "$(j $WORK/token-status.json legs.0.factoryCodeHash)" "$(j $WORK/token-status.json expectedFactoryHash)"
 
 echo "▶ the lockbox, 1:1 (alice locks 5 of the mock canonical)"
-cast send --rpc-url $RPC_A --private-key $K1 $CANON 'approve(address,uint256)' $LOCKBOX 5000000000000000000 > /dev/null
-cast send --rpc-url $RPC_A --private-key $K1 $LOCKBOX 'deposit(uint256)' 5000000000000000000 > /dev/null
+cast send --rpc-url $RPC_A --unlocked --from $ALICE $CANON 'approve(address,uint256)' $LOCKBOX 5000000000000000000 > /dev/null
+cast send --rpc-url $RPC_A --unlocked --from $ALICE $LOCKBOX 'deposit(uint256)' 5000000000000000000 > /dev/null
 is "alice holds 5 of the token" "$(call $RPC_A $TOKEN 'balanceOf(address)(uint256)' $ALICE | cut -d' ' -f1)" 5000000000000000000
 is "supply equals what the lockbox holds" "$(call $RPC_A $TOKEN 'totalSupply()(uint256)' | cut -d' ' -f1)" "$(call $RPC_A $CANON 'balanceOf(address)(uint256)' $LOCKBOX | cut -d' ' -f1)"
 
@@ -106,7 +103,7 @@ VSALT=$(echo "$VAN" | awk '/TOKEN_SALT/{print $2}'); VTOKEN=$(echo "$VAN" | awk 
 is "the search found the prefix c0d" "$(echo "$VTOKEN" | cut -c1-5)" 0xc0d
 cd "$ROOT/contracts"; rm -f deployments/$CHAIN_B.xVAN.json
 FOUNDRY_PROFILE=create3d SALT_TAG=$TAG TOKEN_SALT=$VSALT TOKEN_NAME="vanity" TOKEN_SYMBOL=xVAN TOKEN_DECIMALS=18 \
-  forge script script/DeployToken.s.sol --rpc-url "$RPC_B" --private-key $K0 --broadcast > "$WORK/token-deploy-vanity.log" 2>&1 || { tail -30 "$WORK/token-deploy-vanity.log"; exit 1; }
+  forge script script/DeployToken.s.sol --rpc-url "$RPC_B" --unlocked --sender $A0 --broadcast > "$WORK/token-deploy-vanity.log" 2>&1 || { tail -30 "$WORK/token-deploy-vanity.log"; exit 1; }
 is "deployed at the mined address" "$(j deployments/$CHAIN_B.xVAN.json token)" "$VTOKEN"
 is "it is the token" "$(call $RPC_B $VTOKEN 'symbol()(string)')" '"xVAN"'
 

@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync, existsSync, rmSync } from 'fs';
 import { spawnSync } from 'child_process';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
-import ethers, { JsonRpcProvider, Wallet, Contract, getAddress } from '../relayer/ethers.mjs';
+import ethers, { JsonRpcProvider, Contract, getAddress } from '../relayer/ethers.mjs';
 import { TYPES, domainFor, typedValue, opIdOf, normalizeMessage } from '../relayer/relay-logic.mjs';
 import { BRIDGE_ABI as SDK_BRIDGE_ABI, XERC20_ABI as SDK_XERC20_ABI, LOCKBOX_ABI as SDK_LOCKBOX_ABI, ERC20_ABI as SDK_ERC20_ABI } from '../sdk/js/abi.mjs';
 
@@ -27,17 +27,8 @@ const CHAIN_A = Number(process.env.CHAIN_A || 31337);
 const CHAIN_B = Number(process.env.CHAIN_B || 31338);
 const WORK = resolve(HERE, '.e2e');
 
-// anvil default keys
-const K = [
-  '0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80', // 0 deployer/owner
-  '0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d', // 1 alice
-  '0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a', // 2 bob
-  '0x7c852118294e51e653712a81e05800f419141751be58f605c371e15141b007a6', // 3 relayer
-  '0x47e179ec197488593b187f80a00eb0da91f1b9d0b13f8733639f19c30a34926a', // 4
-  '0x8b3a350cf5c34c9194ca85829a2df0ec3153be0318b5e2d3348e872092edffba', // 5 attester
-  '0x92db14e403b83dfe3df233f83dfa3a0d7096f21ca9b0d6d6b8d88b2b4ec1564e', // 6 attester
-  '0x4bbbf85ce3377467afe5d46f804f221813b2bb87f24d81f60f1fcdbf7cbf4356', // 7 attester
-];
+// No key here: each anvil holds its dev keys and signs for its own accounts (eth_sendTransaction,
+// eth_signTypedData_v4). Accounts by index: 0 deployer/owner, 1 alice, 2 bob, 3 relayer, 4 spare, 5/6/7 attesters.
 
 const BRIDGE_ABI = SDK_BRIDGE_ABI, ERC20_ABI = SDK_ERC20_ABI, XERC20_ABI = SDK_XERC20_ABI, LOCKBOX_ABI = SDK_LOCKBOX_ABI;
 
@@ -57,10 +48,10 @@ async function main() {
   console.log(`asset ${dA.tokenSymbol} (${DEC} dec) canonical ${dA.canonical}`);
   const pA = new JsonRpcProvider(RPC_A, CHAIN_A, { staticNetwork: true, cacheTimeout: -1 });
   const pB = new JsonRpcProvider(RPC_B, CHAIN_B, { staticNetwork: true, cacheTimeout: -1 });
-  const owner = { a: new Wallet(K[0], pA), b: new Wallet(K[0], pB) };
-  const alice = { a: new Wallet(K[1], pA), b: new Wallet(K[1], pB) };
-  const bob = { a: new Wallet(K[2], pA), b: new Wallet(K[2], pB) };
-  const attesterWallets = [K[5], K[6], K[7]].map((k) => new Wallet(k));
+  const ACC = (await pA.send('eth_accounts', [])).map(getAddress);
+  const on = async (i) => ({ a: await pA.getSigner(ACC[i]), b: await pB.getSigner(ACC[i]) });
+  const owner = await on(0), alice = await on(1), bob = await on(2);
+  const attesterWallets = await Promise.all([5, 6, 7].map((i) => pB.getSigner(ACC[i]))); // typed data carries its own domain: any node holding the account signs it
 
   const bridgeA = new Contract(dA.bridge, BRIDGE_ABI, pA), bridgeB = new Contract(dB.bridge, BRIDGE_ABI, pB);
   const tokenA = new Contract(dA.token, XERC20_ABI, pA), tokenB = new Contract(dB.token, XERC20_ABI, pB);
@@ -89,7 +80,7 @@ async function main() {
     ],
   }, null, 2));
   const runRelayer = (extra = []) => spawnSync(process.execPath, [resolve(ROOT, 'relayer/relayer.mjs'), '--once', '--role', 'both', ...extra], {
-    env: { ...process.env, CONFIG: cfgPath, SPINBRIDGE_ATTESTER_PKS: [K[5], K[6], K[7]].join(','), SPINBRIDGE_RELAYER_PK: K[3] },
+    env: { ...process.env, CONFIG: cfgPath, SPINBRIDGE_ATTESTER_ACCOUNTS: [ACC[5], ACC[6], ACC[7]].join(','), SPINBRIDGE_RELAYER_ACCOUNT: ACC[3] },
     encoding: 'utf8',
   });
   // A real relayer loops; `--once` is one pass. Run up to `tries` passes until `pred()` holds (each pass is
@@ -190,7 +181,7 @@ async function main() {
   const st = JSON.parse(readFileSync(statePath, 'utf8'));
   check('attestations pooled under epoch 1', st.attestations[op3] && st.attestations[op3].epoch === Number(epochB) && Object.keys(st.attestations[op3].sigs).length === 3);
   // rotate: keep attesters 6,7 + add key 4 ; threshold 2 → epoch 2 ; key 5 is OUT
-  const newSet = [new Wallet(K[6]).address, new Wallet(K[7]).address, new Wallet(K[4]).address];
+  const newSet = [ACC[6], ACC[7], ACC[4]];
   await (await bridgeB.connect(owner.b).setAttesters(newSet, 2)).wait();
   check('epoch bumped to 2', (await bridgeB.attesterEpoch()) === epochB + 1n);
   const m3 = normalizeMessage({ ...m1, amount: U('1'), nonce: nonce3 });

@@ -3,11 +3,10 @@
  * Local only. Usage: node send.anvil.mjs   (needs anvil on PATH)
  */
 import { spawn } from 'child_process';
-import { JsonRpcProvider, Wallet } from './ethers.mjs';
+import { JsonRpcProvider } from './ethers.mjs';
 import { sendUntilMined } from './send.mjs';
 
 const PORT = 8591;
-const K = '0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d'; // anvil dev key 1 (local only)
 const TO = '0x000000000000000000000000000000000000dEaD';
 let pass = 0, fail = 0;
 const ok = (c, m, x = '') => { if (c) { pass++; console.log('  ok  ', m, x); } else { fail++; console.log('  FAIL', m, x); } };
@@ -16,7 +15,7 @@ const anvil = spawn('anvil', ['--port', String(PORT), '--no-mining', '--silent']
 const p = new JsonRpcProvider(`http://127.0.0.1:${PORT}`, 31337, { staticNetwork: true, cacheTimeout: -1 });
 try {
   for (let i = 0; i < 50; i++) { try { await p.getBlockNumber(); break; } catch { await new Promise((r) => setTimeout(r, 200)); } }
-  const w = new Wallet(K, p);
+  const w = await p.getSigner(1); // anvil signs for its own account: no key in this file
   const base = { windowMs: 800, pollMs: 100 };
 
   console.log('stuck, then a block: replaced, one version lands');
