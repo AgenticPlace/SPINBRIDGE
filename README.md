@@ -55,7 +55,7 @@ scripts/            e2e-anvil.sh + e2e.mjs — two chains, real deploy, real rel
 deploy/             spinbridge-legs.json (rail status), salts.json, deploy-multichain.mjs and token-deploy.mjs (predict/probe/plan —
                     never sign), token-vanity.mjs (search for a token salt)
 docs/               ARCHITECTURE · SECURITY · DEPLOY · TOKEN_DEPLOY · RELAYER · INTEGRATION (SPINBRIDGE ⟂ SPINTRADE ⟂ wARbridge boundary) ·
-                    TECH_MAP · REFERENCE_SET · STACKS_LEG (design only) · GATE-REPORT
+                    TECH_MAP · REFERENCE_SET · ALLBRIDGE (research notes) · STACKS_LEG (design only) · GATE-REPORT
 .github/workflows/  ci.yml — forge (london + gascheck) · relayer + JS SDK selftests (node 20/22) · Python SDK · two-anvil e2e for both asset families
 ```
 
